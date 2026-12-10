@@ -2,6 +2,9 @@
 
 This document records findings from x64 native disassembly of the uploaded `Similarity.exe`. It supplements [AI_HANDOFF_PRECISE.md](AI_HANDOFF_PRECISE.md).
 
+
+> **CORRECTION — 2026-12-10:** Later disassembly resolved `0x140001c80` as elementwise float-array addition and `0x140001cb0` as float maximum reduction. The multiplier at `0x140d7b6b8` is float32 `0x3d321643` = `1/23` (approximately `0.043478261679410934`), not `0.034375`. The later sections in [Native Precise Aggregation Addendum](native-precise-aggregation.md) supersede any conflicting older wording below.
+
 ## Evidence limits
 
 - The file is a Windows PE32+ x64 executable, not a .NET assembly.
@@ -211,6 +214,8 @@ When either `+0x28` pointer is null, control reaches `0x140906ce7`. It then chec
 - Each iteration calls `0x1408effd0`, passing the current slot's data and associated length/offset parameters.
 - The per-slot helper creates/uses sliding intermediate vectors. Its visible loop length is derived from two lengths as `lenA - lenB + 1`; it performs neighborhood/offset arithmetic on the inputs. The exact semantic interpretation of those arrays is still unresolved.
 - After processing the 12 slots, `0x1408f13c0` reduces an accumulated vector and multiplies by the constant at `0x140d7b6d0` (approximately `1/12`). It therefore produces a 12-slot average as one of its outputs.
+
+**Resolved operation detail:** each slot candidate vector is added to the common accumulator through `0x140001c80`, and its per-slot maximum is stored through `0x140001cb0`. The final maximum of the accumulated vector is multiplied by float32 `1/12` (bit pattern `0x3daaaaab`). The caller averages the twelve stored per-slot maxima. Thus `S` is the maximum aligned sum divided by 12 and `M` is the mean of the individual slot maxima.
 - The caller invokes `0x1408f13c0` twice with the descriptor sets reversed, producing two directional scalar outputs and two 12-element result vectors.
 
 ### 6.3.1 Per-slot helper `0x1408effd0`
@@ -325,14 +330,25 @@ This is the function called from the `+0x28` branch of `CalculatePrecise`. More 
 
 1. The 23 values written by the per-iteration `0x140001cb0` calls are returned as a float vector. `CalculatePrecise` calls `0x140001fe0` with count 23 to calculate their arithmetic mean, named `B` in this report.
 2. After all 23 iterations, the wrapper calls `0x140001cb0` once more on the common accumulation vector, writing a separate scalar to the caller's output slot `A`.
-3. Immediately afterwards, it multiplies `A` by the float constant at `0x140d7b6b8`. The constant's bit pattern is `0x3d0ccccc`, which evaluates to approximately `0.034375000745`.
+3. Immediately afterwards, it multiplies `A` by the float constant at `0x140d7b6b8`. The constant's bit pattern is `0x3d321643`, which evaluates to approximately `0.043478261679410934 (float32 1/23)`.
 
-**Interpretation boundary:**
+**Resolved SIMD operations and aggregate meanings:**
 
-- The helper calls at `0x140001c80` and `0x140001cb0` are CPU-feature-dispatched routines. Their dispatch tables have been identified, but their exact mathematical semantics have not yet been safely named.
-- In particular, do not call the `0x140001c80` operation a sum/maximum/average until the selected implementation and data ordering are confirmed.
-- Do not call the `0x140001cb0` operation a max, mean, norm, or other named reduction yet. It produces one scalar from a candidate vector, but the reduction equation is still being investigated.
-- The known score formula therefore remains a formula in terms of the observable intermediate values `A` and `B`; the acoustic meaning of A and the 23 per-part values is not yet resolved.
+- `0x140001c80` dispatches to scalar/SSE/AVX implementations of elementwise float-array addition: `destination[i] += source[i]`.
+- `0x140001cb0` dispatches to implementations that reduce an array to its maximum value. Their instructions include `maxss`, `maxps`, and `vmaxps`.
+- Each of the 23 per-part candidate vectors is added into a shared candidate accumulator. Its maximum is saved in one of 23 per-part summary slots.
+- After all partitions, the maximum of the accumulated vector is multiplied by float32 `1/23`. The arithmetic mean of the 23 per-part maxima becomes B.
+
+For candidate vectors `C[p,k]`:
+
+```text
+part_peak[p] = max_k C[p,k]
+accumulated[k] = sum_p C[p,k]
+A = max_k accumulated[k] / 23
+B = mean_p part_peak[p]
+```
+
+The native caller then computes `score = clamp(((max(A,0)/B)*max(A,0))^2, 0, 1)`, or zero when `B <= 1e-6`. The upstream candidate equation and feature meaning remain unresolved.
 
 ## 7. CPU-dispatched arithmetic reduction helper
 

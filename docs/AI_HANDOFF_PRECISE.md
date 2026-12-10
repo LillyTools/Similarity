@@ -286,6 +286,9 @@ These are image/pixel preprocessing kernels, not proof of the audio fingerprint 
 
 ## 5A. Latest native-disassembly findings (2026-12-10)
 
+**Important correction and newly resolved SIMD operations:** `0x140001c80` is elementwise float-array addition; `0x140001cb0` is maximum reduction. The 23-part scale at `0x140d7b6b8` is float32 `1/23` (`0x3d321643`, approximately `0.043478261679410934`), not `0.034375`. See [native-precise-aggregation.md](native-precise-aggregation.md) and the updated native call-graph report. The repository now includes independent tested aggregation code in `src/similarity/precise_aggregation.py`.
+
+
 Read [native-precise-callgraph.md](native-precise-callgraph.md) for address-specific function ranges, call flow, recovered score equations, and detailed `CorrelatePearson` / 23-part wrapper analysis.
 
 New findings:
@@ -293,13 +296,13 @@ New findings:
 - `CalculateSkeleton` computes a bucketed population standard deviation: `sqrt(max(0, mean(x*x) - mean(x)^2))`. It caps input processing at 661,500 floats and ensures the output has at least 100 elements.
 - `PreciseBuild` calls `BuildBarks` and performs 12 descriptor-slot post-processing passes. The slots' semantic labels are not yet known.
 - `CalculatePrecise` has two alternate feature-data layouts:
-  - When both object pointers at `+0x28` exist, helper `0x1409059a0` partitions both arrays into 23 slices. Each iteration calls `CorrelatePearson`, combines its candidate vector through dispatched helper `0x140001c80`, and writes one slice summary through `0x140001cb0`. The 23 summaries form a vector whose arithmetic mean is B. After all iterations, `0x140001cb0` reduces the common accumulated candidate vector to scalar A, then A is multiplied by approximately `0.034375000745`. The exact combine/reduction equations are unresolved.
+  - When both object pointers at `+0x28` exist, helper `0x1409059a0` partitions both arrays into 23 slices. Each iteration calls `CorrelatePearson`, combines its candidate vector through dispatched helper `0x140001c80`, and writes one slice summary through `0x140001cb0`. The 23 summaries form a vector whose arithmetic mean is B. After all iterations, `0x140001cb0` reduces the common accumulated candidate vector to scalar A, then A is multiplied by approximately `0.043478261679410934 (float32 1/23)`. The exact combine/reduction equations are unresolved.
   - The caller's final score expression for this path is `clamp(((max(A,0)/B)*max(A,0))^2, 0, 1)`, with a small positive-denominator guard.
   - When both `+0x20` pointers exist, the alternate branch calls `PrecisePrecalculate`, then helper `0x1408f13c0` twice. That helper loops 12 feature slots per direction and produces averaged outputs. The caller's numeric formula is `clamp(0.5 * max(S1+S2,0)^2 / (M1+M2), 0, 1)` when the denominator exceeds `1e-6`.
 - **Correction to earlier drafts:** `PrecisePrecalculate` is called on the `+0x20` branch, not the `+0x28` / 23-part branch.
 - The generic helper at `0x140001fe0` is a CPU/SIMD-dispatched arithmetic-mean routine.
 - `CorrelatePearson` validates pointers and `N >= M`, constructs `N-M+1` offset candidates, and updates multiple shifted rolling-accumulator streams four candidates at a time. It then performs dispatched element-wise vector division, classifies/sanitizes exceptional float values, and clamps values to `[-1.0, 1.25]`. It returns success via AL and writes numeric arrays through output buffers; it does not directly return one Pearson coefficient.
-- The 23-part wrapper divides both vector lengths by 23, calls `CorrelatePearson` on corresponding slices, combines each output vector into a shared candidate accumulator, and creates one per-slice scalar summary. The final helper's precise math is still unknown; therefore A is only defined by its data flow and 0.034375 multiplier, not by a guessed statistic.
+- The 23-part wrapper divides both vector lengths by 23, calls `CorrelatePearson` on corresponding slices, combines each output vector into a shared candidate accumulator, and creates one per-slice scalar summary. The final helper's precise math is still unknown; therefore A is only defined by its data flow and float32 1/23 multiplier, not by a guessed statistic.
 - The exact shifted-candidate equation, division operands' semantic meaning, exceptional fallback, `0x140001c80` combine operation, `0x140001cb0` reduction, and meanings of A / the 23 per-slice summaries remain unresolved.
 
 - In the alternate `+0x20` branch, each of the 12 descriptors is processed by `0x1408effd0`. This slot helper computes `candidateCount = lengthA - lengthB + 1`, builds a shifted candidate vector through several SIMD-dispatched vector operations, and writes output vectors/status. Its internal equation is not yet resolved. `0x1408f13c0` then combines the slot outputs and averages over 12 slots.
@@ -312,6 +315,7 @@ Do not label the 12 slots as Bark bands or the 23 segments as temporal frames wi
 - `src/similarity/fft_correlation.py`: independent 512-point block FFT correlation on CPU; SciPy is optional, NumPy is the fallback.
 - `src/similarity/opencl_audio.py`: direct-parallel OpenCL correlation baseline.
 - `src/similarity/opencl_fft_audio.py`: independent OpenCL 512-point FFT path.
+- `src/similarity/precise_aggregation.py`: independently implemented 23-part and bidirectional 12-slot aggregation after candidate arrays are available.
 - `src/similarity/kernels/fft_correlation.cl`: independent OpenCL C kernels.
 - `tests/test_audio_correlation.py` and `tests/test_fft_correlation.py`: deterministic mathematical tests.
 - `docs/reverse-engineering-notes.md`: condensed reverse-engineering notes.

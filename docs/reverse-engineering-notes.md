@@ -99,3 +99,18 @@ The independent OpenCL implementation uses a conventional DIT transform for forw
 - Establish how the two reduction outputs and multiple comparison directions feed the final duplicate percentage.
 - Compare CPU and OpenCL output on real audio-derived feature arrays, not only generated numeric vectors.
 - Profile direct correlation versus 512-point FFT correlation and determine the crossover point for the target GPU.
+
+
+## Native Precise aggregation recovered in follow-up disassembly
+
+- `0x140001c80` performs elementwise float-array addition (`dst[i] += src[i]`) through CPU-specific SSE/AVX implementations.
+- `0x140001cb0` reduces a float array to its maximum value through CPU-specific scalar/SSE/AVX implementations.
+- `0x140001fe0` calculates arithmetic means.
+
+For 23 candidate vectors `C[p,k]`: `A = max_k(sum_p(C[p,k])) / 23`, `B = mean_p(max_k(C[p,k]))`; the caller computes `clamp(((max(A,0)/B)*max(A,0))^2,0,1)` when `B > 1e-6`.
+
+The multiplier at `0x140d7b6b8` is float32 `0x3d321643` = `1/23` (approximately `0.043478261679410934`). An earlier `0.034375` reading was incorrect.
+
+The alternate bidirectional 12-slot path computes `S1/S2` as the max of each direction's elementwise accumulated candidate vector divided by 12, and `M1/M2` as the mean of the twelve per-slot maxima. Its final score is `clamp(0.5 * max(S1+S2,0)^2 / (M1+M2),0,1)` when the denominator exceeds `1e-6`.
+
+These recovered reducers are implemented independently in `src/similarity/precise_aggregation.py`. Upstream candidate generation and full audio feature extraction remain unresolved.

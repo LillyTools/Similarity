@@ -10,6 +10,7 @@ This repository is not the original application's source code, is not affiliated
 - A 512-point block-FFT cross-correlation reference using NumPy, with optional SciPy acceleration.
 - An OpenCL GPU backend with separate template-FFT, signal-block correlation, and normalization kernels.
 - Tests comparing block-FFT dot products and normalized scores against direct correlation.
+- Independent implementations and tests for the recovered 23-part and bidirectional 12-slot Precise aggregation stages.
 - Binary analysis notes separating observed facts, public documentation, inferences, and unresolved details.
 
 Important scope boundary: this is the correlation primitive, not a full replacement for Similarity's acoustic fingerprints. The complete PCM-to-feature extraction, Bark-band construction, skeleton/correlogram generation, and final pair-score composition remain under investigation. Similarity's Content and Precise methods are distinct; the current implementation focuses on the 512-point FFT correlation primitive associated with the OpenCL/Precise path.
@@ -20,7 +21,7 @@ Install the project with pip in editable mode. For GPU support, install the open
 
 ## AI handoff — read this first for Precise work
 
-Also see [native-precise-callgraph.md](docs/native-precise-callgraph.md) for address-specific native function ranges, call graph, and findings recovered from disassembly.
+Also see [native-precise-callgraph.md](docs/native-precise-callgraph.md) for address-specific native function ranges and [native-precise-aggregation.md](docs/native-precise-aggregation.md) for the resolved add/max SIMD operations and score aggregation.
 
 See [AI_HANDOFF_PRECISE.md](docs/AI_HANDOFF_PRECISE.md) before changing the fingerprint or comparison pipeline. It separates executable observations, official product behavior, engineering inferences, unknowns, and the recommended reverse-engineering sequence.
 
@@ -30,6 +31,7 @@ See [AI_HANDOFF_PRECISE.md](docs/AI_HANDOFF_PRECISE.md) before changing the fing
 - src/similarity/fft_correlation.py — 512-point block-FFT CPU reference.
 - src/similarity/opencl_audio.py — direct-parallel OpenCL baseline.
 - src/similarity/opencl_fft_audio.py — 512-point block-FFT OpenCL backend.
+- src/similarity/precise_aggregation.py — recovered Precise 23-part / 12-slot reducers.
 - src/similarity/kernels/fft_correlation.cl — independent OpenCL C kernels.
 - docs/reverse-engineering-notes.md — binary and algorithm analysis.
 
