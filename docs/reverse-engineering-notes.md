@@ -2,76 +2,100 @@
 
 ## Scope and rights boundary
 
-The inspected file identifies itself as **Similarity 2.5.1.2415**, from GAR Software. Its embedded version information includes GAR Software copyright notices, and the embedded OpenCL source carries a GAR Software copyright notice. This repository therefore does not redistribute the original embedded kernel text, decompiled native source, or the vendor's implementation. Code in this repository is independently authored and implements a general mathematical primitive observed during analysis.
+The inspected executable identifies itself as Similarity 2.5.1.2415 and contains GAR Software copyright notices. The binary includes embedded OpenCL C source text. This repository does not redistribute that vendor source, decompiled native implementation, or a copy of its proprietary code. The implementation under src/ is independently authored to reproduce general mathematical operations established by the analysis.
 
-The official product pages are used only to corroborate public-facing behavior and terminology:
+The binary inspection and public documentation are kept separate below. A function name or kernel fragment does not by itself prove the complete behavior of the surrounding application pipeline.
 
-- [General options: audio methods](https://www.similarityapp.com/help/options-general)
-- [OpenCL options](https://www.similarityapp.com/help/options-opencl)
-- [FAQ: comparison methods](https://www.similarityapp.com/faq)
+## Binary facts observed
 
-## Executable facts observed
-
-- PE32+ Windows GUI executable, x86-64.
+- Windows PE32+ GUI executable, x86-64.
 - No CLR runtime header is present; it is not a .NET assembly.
-- The executable contains an `IPPCODE` section and an `IPPDATA` section, consistent with bundled Intel IPP code/data.
-- An embedded PDB path string points to `Similarity.Win\\Release64\\Similarity.pdb`; the PDB itself was not supplied with the executable.
-- The binary contains the string `OpenCL.dll` and OpenCL entry-point names such as `clCreateContext`, `clCreateProgramWithSource`, `clBuildProgram`, `clCreateKernel`, `clCreateBuffer`, `clSetKernelArg`, `clEnqueueNDRangeKernel`, and `clEnqueueReadBuffer`.
-- The binary contains C++-style method/type strings for `COpenCL`, `CAudioComparer`, `CAudioIndexer`, `CFFT`, and related audio analysis classes. These are embedded strings/type information, not proof that recoverable C++ source or a complete symbol database is present.
+- Sections include IPPCODE and IPPDATA, consistent with bundled Intel IPP code/data.
+- An embedded PDB path refers to Similarity.Win\Release64\Similarity.pdb; the PDB itself was not supplied.
+- The executable contains OpenCL.dll and OpenCL runtime entry-point names for device/context setup, program compilation, kernel creation, buffer allocation, kernel dispatch, and result readback.
+- Embedded native method/type strings include COpenCL, CAudioComparer, CAudioIndexer, CFFT, and related classes.
+- An OpenCL C source block is embedded as readable text. Its comment identifies it as a Similarity OpenCL kernel and contains a GAR Software copyright notice. The source is analyzed but not redistributed here.
 
-## Audio pipeline: observed names and interpretation
+## Original application: separate audio methods
 
-The executable contains the following method-name strings:
+The vendor's public help describes three independently switchable audio comparison methods: Tags, Content, and Precise. Each has its own threshold, and the documented result rule is OR-based: meeting at least one enabled method's threshold is sufficient for a pair to appear in the results.
 
-- `CFFT::Init`, `CFFT::Forward`, `CFFT::Magnitude`
-- `Similarity::BuildBarks`, `Similarity::CrossCorrelation`
-- `Similarity::PrecisePrecalculate`, `Similarity::PreciseBuild`
-- `CAudioComparer::CalculateFFTDeflection`, `CalculateSkeleton`, `PrepareFile`, `CompareFile`, `CalculateCorrelogram`, `CalculatePrecise`, `ProcessCL`, and `BlockCL`
-- `CAudioIndexer::BuildBarks`, `CrossCorrelation`, `Precalculate`, and `CalculateMeanVar`
-- `CAudioAnalyzer::SerializeCache`, `DeserializeCache`, `PrepareCache`, and related cache routines
+- Tags compares metadata fields such as album, artist, song name, and filename.
+- Content analyzes audio mathematically and builds an acoustic fingerprint.
+- Precise also builds acoustic fingerprints but uses a newer and more accurate mathematical method than Content.
+- Both content-based methods require a supported decoder and audio longer than one minute, according to the general-options help.
 
-These names provide a useful map of the program's architecture, but do not reveal the complete native implementations. In particular, the exact PCM-to-fingerprint transform, fingerprint layout, feature weighting, pairwise aggregation, and score thresholds have not been recovered.
+The official OpenCL help explicitly states that OpenCL acceleration applies to the Precise comparison method. An OpenCL-capable device works as an additional compute device alongside the CPU. Its benchmark compares the selected device against one CPU core, and the vendor warns not to enable OpenCL when transfer overhead makes it slower.
 
-## GPU correlation primitive: mathematical behavior observed
-
-The executable contains an OpenCL kernel source block with these characteristics:
-
-1. A radix-2 FFT length of 512 (`2^9`).
-2. Block processing with overlap, using a block step derived from `512 - filter_length + 1`.
-3. The filter is reversed before convolution, making the convolution output represent cross-correlation.
-4. The inverse transform is scaled by `1 / 512`.
-5. A correction pass normalizes each valid sliding window using its mean and inverse standard deviation.
-6. The normalization corresponds mathematically to Pearson normalized cross-correlation:
-
-   `score = (dot(x, y) / n - mean(x) * mean(y)) / (std(x) * std(y))`
-
-   for each valid alignment window.
-
-7. A result-reduction kernel clamps intermediate values into `[0, 1]`, then aggregates per-block maxima and the strongest accumulated alignment. The exact semantics of those two returned values in the larger UI pipeline are not fully established.
-
-The independently written `src/similarity/audio_correlation.py` and `src/similarity/kernels/audio_correlation.cl` implement the normalized-correlation mathematics using a different, direct-parallel method. They are a testable baseline, not a line-by-line reconstruction of the vendor's FFT implementation.
-
-## GPU architecture observed
-
-- OpenCL is loaded dynamically through `OpenCL.dll`; the inspected imports/strings do not indicate CUDA or Vulkan as the program's GPU API.
-- OpenCL device discovery, program compilation, kernel creation, command queue setup, argument binding, kernel dispatch, and readback are represented in the binary's strings.
-- The executable contains OpenCL settings for enabling the device, selecting a device, setting work-group size, and running a benchmark.
-- The public OpenCL help says the acceleration targets the **Precise** comparison method, allows an OpenCL-capable device to work alongside the CPU, and compares the selected device against one CPU core. It warns that transfer overhead can make a slower OpenCL result counterproductive.
-
-References:
-
-- https://www.similarityapp.com/help/options-opencl
+Public references:
 - https://www.similarityapp.com/help/options-general
+- https://www.similarityapp.com/help/options-opencl
+- https://www.similarityapp.com/faq
 
-## Unknowns and next reverse-engineering targets
+## Audio-related native names observed
 
-- The complete feature-extraction equations behind `BuildBarks`, `CalculateFFTDeflection`, and `CalculateSkeleton`.
-- The exact distinction between the legacy `Content` fingerprint and the `Precise` fingerprint.
-- The meaning and weighting of all fields produced by `CalculateCorrelogram` and `CalculatePrecise`.
-- The exact way GPU correlation results are mapped back to file-pair similarity percentages.
-- Which portions of the precise pipeline run on CPU versus OpenCL for each device and workload size.
-- The complete image-comparison implementation; the binary contains separate image comparison classes and OpenCL preprocessing kernels, but this repository currently focuses on audio.
+The executable contains these names:
 
-## GPU implementation policy in this repository
+- CFFT::Init, CFFT::Forward, CFFT::Magnitude
+- Similarity::BuildBarks, Similarity::CrossCorrelation, Similarity::CalculateMeanVar, Similarity::CorrelatePearson
+- Similarity::PrecisePrecalculate, Similarity::PreciseBuild, Similarity::LoadSound
+- CAudioComparer::CalculateFFTDeflection, CalculateSkeleton, InnerPrepareFile, PrepareFile, CompareFile, CalculateCorrelogram, CalculatePrecise, ProcessCL, and BlockCL
+- CAudioIndexer::BuildBarks, CrossCorrelation, Precalculate, CalculateMeanVar, and index/search routines
+- CAudioAnalyzer::SerializeCache, DeserializeCache, GetCache, and PrepareCache
 
-The current OpenCL implementation is a correctness-first baseline. The benchmark reports CPU and OpenCL end-to-end times and maximum numerical error. GPU acceleration should only be enabled after correctness is checked and the target workload shows a repeatable speedup. A future FFT/VkFFT backend can replace the direct correlation kernel for long feature sequences after profiling establishes the crossover point.
+These strings map the native architecture, but do not expose full implementations. The precise PCM-to-feature transform, Bark-band formula/spacing, skeleton layout, feature weighting, and final file-pair score calculation remain unresolved.
+
+## Embedded OpenCL correlation kernel: confirmed mathematics
+
+The embedded OpenCL source exposes a block FFT cross-correlation routine. The following items are visible directly in the source:
+
+1. FFT length is 512 samples (2^9).
+2. The forward transform is a radix-2 decimation-in-frequency (DIF) transform; the inverse is a radix-2 decimation-in-time (DIT) transform.
+3. The comparison filter is reversed before transformation.
+4. A processing block advances by 512 minus filter_length plus 1 samples.
+5. Both filter and data blocks are padded to 512 values; their complex spectra are multiplied, then an inverse transform is performed.
+6. The inverse result is scaled by 1/512.
+7. A tail/overlap buffer carries the convolution tail between successive data blocks.
+8. A correction pass applies Pearson normalization to each sliding alignment.
+
+The normalization can be written as:
+
+score(k) = (dot(x[k:k+n], y) / n - mean_x(k) * mean_y) * inv_std_x(k) * inv_std_y
+
+where the inverse standard deviations are computed from each window's variance. Algebraically this is Pearson correlation. The visible MathCorrect operation matches this formula. Near-constant windows receive a fallback inverse-variance factor in the original kernel; the independent implementation returns zero for near-constant windows to avoid unstable scores.
+
+The correlation entry point dispatches groups over paired data/filter arrangements and calls block correlation followed by normalization. A separate reduction routine clamps intermediate values to [0, 1], computes an average of per-block maxima, and also computes the maximum over positions of the block-accumulated scores. These two returned values are visible in the kernel reduction, but how the application combines them into a user-facing file-pair percentage is not yet established.
+
+## Image kernels are separate
+
+The binary also includes separate Precalculate OpenCL kernels that read either image2d_t or packed uchar4 pixels, expand pixel channels into a scalar sequence, and calculate sliding means and inverse standard deviations. These are image preprocessing kernels and should not be mistaken for the audio PCM/fingerprint extractor.
+
+Image comparison native names include CImageComparer::CalculateCorrelation, as well as image resize and Gaussian routines. This repository currently prioritizes audio.
+
+## Independent implementation in this repository
+
+The implementation has three routes:
+
+- audio_correlation.py: direct CPU Pearson-normalized cross-correlation; simple correctness baseline.
+- fft_correlation.py: NumPy 512-point block FFT correlation, using a reversed template and a 512 minus template_length plus 1 output step. SciPy is used automatically when installed; NumPy is the fallback.
+- opencl_fft_audio.py and kernels/fft_correlation.cl: an independently authored OpenCL radix-2 FFT route. One kernel transforms the reversed template, one computes block correlations, and one applies Pearson normalization.
+
+The OpenCL route currently calculates sliding sums and variances on the CPU using prefix sums, then uploads these statistics with the signal. FFT correlation and final score normalization are GPU operations. Its end-to-end benchmark includes CPU preparation and host/device transfers.
+
+The independent OpenCL implementation uses a conventional DIT transform for forward and inverse paths, rather than copying the original kernel's specific DIF-forward/DIT-inverse arrangement. Both compute the same mathematical linear correlation, but hardware-level floating-point results can differ slightly.
+
+## Validation status
+
+- CPU FFT dot products were checked against direct numpy.correlate for template lengths 1, 2, 31, 127, 256, 510, and 512.
+- CPU normalized FFT scores were checked against direct Pearson-normalized correlation, including a known inserted match.
+- OpenCL kernel source passed Clang OpenCL C 1.2 syntax validation.
+- Actual execution on an OpenCL GPU has not yet been performed in this environment. GPU result tolerance and speedup must be measured on the target GPU/driver before the device path is considered validated.
+
+## Unresolved work
+
+- Recover the exact Content fingerprint algorithm, including the full BuildBarks implementation and its feature definitions.
+- Recover the Precise fingerprint preparation path behind CalculateFFTDeflection, CalculateSkeleton, PrecisePrecalculate, and PreciseBuild.
+- Establish the data layout and meaning of the blocks passed to CAudioComparer::ProcessCL / BlockCL.
+- Establish how the two reduction outputs and multiple comparison directions feed the final duplicate percentage.
+- Compare CPU and OpenCL output on real audio-derived feature arrays, not only generated numeric vectors.
+- Profile direct correlation versus 512-point FFT correlation and determine the crossover point for the target GPU.

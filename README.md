@@ -1,62 +1,36 @@
 # Similarity — Audio Similarity Research
 
-This repository contains an **independent implementation** of audio-similarity primitives informed by black-box study of the Windows application *Similarity* (GAR Software, version 2.5.1.2415).
+An independent implementation and reverse-engineering study of audio-similarity mathematics observed in the Windows program Similarity (GAR Software, version 2.5.1.2415).
 
-It is not the original application's source code, is not affiliated with GAR Software, and does not reproduce its proprietary implementation. The reference executable contains GAR Software copyright notices; original embedded source and decompiled source are therefore not redistributed here.
+This repository is not the original application's source code, is not affiliated with GAR Software, and does not redistribute the vendor's embedded OpenCL source or decompiled native implementation. The project independently reimplements general mathematical operations.
 
-## Current scope
+## Implemented
 
-- A NumPy reference implementation of normalized cross-correlation.
-- An optional PyOpenCL GPU implementation of the same mathematical operation.
-- A reverse-engineering report that separates observations from inferences and unknowns.
+- Pearson-normalized sliding cross-correlation on CPU.
+- A 512-point block-FFT cross-correlation reference using NumPy, with optional SciPy acceleration.
+- An OpenCL GPU backend with separate template-FFT, signal-block correlation, and normalization kernels.
+- Tests comparing block-FFT dot products and normalized scores against direct correlation.
+- Binary analysis notes separating observed facts, public documentation, inferences, and unresolved details.
 
-The correlation engine is one confirmed component of the reference application's comparison pipeline. The complete acoustic-fingerprint construction and final duplicate-scoring logic have **not** yet been reconstructed. In particular, the functions named `BuildBarks`, `PrecisePrecalculate`, `PreciseBuild`, `CalculateSkeleton`, and `CalculateCorrelogram` are visible in the executable's embedded diagnostic/type strings, but their full native implementations are not available as source.
+Important scope boundary: this is the correlation primitive, not a full replacement for Similarity's acoustic fingerprints. The complete PCM-to-feature extraction, Bark-band construction, skeleton/correlogram generation, and final pair-score composition remain under investigation. Similarity's Content and Precise methods are distinct; the current implementation focuses on the 512-point FFT correlation primitive associated with the OpenCL/Precise path.
 
 ## Install
 
-```powershell
-py -m pip install -e .
-```
+Install the project with pip in editable mode. For GPU support, install the opencl extra and ensure that an OpenCL runtime/driver is present. For faster CPU FFT reference runs, install the fast-cpu-fft extra. The test extra installs pytest.
 
-For OpenCL support:
+## Main modules
 
-```powershell
-py -m pip install -e ".[opencl]"
-```
+- src/similarity/audio_correlation.py — direct CPU Pearson correlation.
+- src/similarity/fft_correlation.py — 512-point block-FFT CPU reference.
+- src/similarity/opencl_audio.py — direct-parallel OpenCL baseline.
+- src/similarity/opencl_fft_audio.py — 512-point block-FFT OpenCL backend.
+- src/similarity/kernels/fft_correlation.cl — independent OpenCL C kernels.
+- docs/reverse-engineering-notes.md — binary and algorithm analysis.
 
-You also need an installed OpenCL runtime/driver for the GPU you intend to use.
+## GPU validation
 
-## CPU example
+The OpenCL implementation runs FFT correlation and score normalization on the selected device. Sliding window sums and variances are currently prepared on the CPU and transferred with the signal. The benchmark includes those transfers and reports numerical error. Actual execution on the target GPU is still required; a Clang syntax check alone does not validate a device/driver combination.
 
-```python
-import numpy as np
-from similarity.audio_correlation import normalized_cross_correlation, best_match
+The 512-point block step becomes small when the template approaches 512 samples. FFT is not guaranteed to be faster for every template length. Benchmark the real feature-vector lengths and compare against the direct-correlation backend.
 
-reference = np.asarray([0.1, 0.3, 0.8, 0.4, -0.1], dtype=np.float32)
-signal = np.concatenate([np.zeros(20, dtype=np.float32), reference, np.zeros(30, dtype=np.float32)])
-
-scores = normalized_cross_correlation(signal, reference)
-match = best_match(scores)
-print(match.offset, match.score)
-```
-
-## OpenCL example
-
-```python
-import numpy as np
-from similarity.opencl_audio import OpenCLAudioMatcher
-
-signal = np.random.default_rng(1).normal(size=200_000).astype(np.float32)
-template = signal[50_000:50_512].copy()
-
-with OpenCLAudioMatcher(prefer_gpu=True) as matcher:
-    scores = matcher.compare(signal, template)
-    print(matcher.device_name, int(scores.argmax()), float(scores.max()))
-    print(matcher.benchmark(signal, template))
-```
-
-The OpenCL kernel parallelizes the possible alignment offsets and computes Pearson-normalized cross-correlation. This is a deliberately independent, direct-correlation GPU backend. It is a correctness baseline, not a claim to reproduce the reference program's FFT kernel or exact performance. A future FFT/VkFFT backend can be added after benchmarking on the target workloads.
-
-## Reference analysis
-
-See [docs/reverse-engineering-notes.md](docs/reverse-engineering-notes.md) for the executable observations, confirmed GPU architecture, inferred mathematics, and items that remain unknown.
+The OpenCL kernel is independently authored and uses a conventional radix-2 decimation-in-time FFT. It is mathematically equivalent to the observed correlation primitive, but is not a line-by-line copy of the application's embedded radix-2 DIF/DIT kernel.
