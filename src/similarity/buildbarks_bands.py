@@ -1,8 +1,8 @@
 """BuildBarks frequency-band edge table recovered from Similarity.exe.
 
-This module describes only the band-to-bin partition observed in the native
-BuildBarks routine. It does not recreate PCM decoding, the spectrum builder,
-or the per-band statistic / weighting stages.
+This module independently implements the recovered frequency-bin partition,
+per-band mean/sample-standard-deviation statistics, and centered/scaled band
+comparison. It does not recreate PCM decoding or the upstream spectrum builder.
 """
 from __future__ import annotations
 
@@ -116,4 +116,51 @@ def correlate_buildbarks_bands(
             np.float32(centered * scale_a[band.index]) * scale_b[band.index]
         )
     return result
-\n\n@dataclass(frozen=True, slots=True)\nclass BuildBarksBandStatistics:\n    means: object\n    sample_standard_deviations: object\n    scales: object\n\n\ndef buildbarks_band_statistics(spectrum_bins, *, standard_deviation_epsilon: float = 1e-6):\n    """Recover per-band mean and adjusted inverse-spread arrays.\n\n    The dispatched helper 0x140001e30's native implementations sum the\n    band values and squared values, then calculate:\n        mean = sum(x) / n\n        sample_variance = max((n*sum(x*x)-sum(x)**2)/(n*(n-1)), 0)\n        sample_std = sqrt(sample_variance)\n\n    BuildBarks then applies sqrt(n/(n-1))/sample_std when sample_std is\n    greater than 1e-6. Algebraically this equals inverse population std.\n    If sample_std <= 1e-6, the native code leaves the sample_std value\n    unchanged in the scale array. This edge behavior is preserved here.\n    """\n    import numpy as np\n    values = _validated_band_vector(spectrum_bins, 'spectrum_bins', BUILD_BARKS_BIN_COUNT)\n    if not np.isfinite(standard_deviation_epsilon) or standard_deviation_epsilon <= 0:\n        raise ValueError('standard_deviation_epsilon must be positive and finite')\n    means = np.empty(len(BUILD_BARKS_BANDS), dtype=np.float32)\n    sample_stds = np.empty(len(BUILD_BARKS_BANDS), dtype=np.float32)\n    scales = np.empty(len(BUILD_BARKS_BANDS), dtype=np.float32)\n    eps = np.float32(standard_deviation_epsilon)\n    for band in BUILD_BARKS_BANDS:\n        samples = values[band.start_bin:band.stop_bin].astype(np.float64, copy=False)\n        n = band.bin_count\n        total = float(np.sum(samples, dtype=np.float64))\n        total_sq = float(np.dot(samples, samples))\n        mean = np.float32(total / n)\n        numerator = max(n * total_sq - total * total, 0.0)\n        variance = numerator / (n * (n - 1))\n        sample_std = np.float32(np.sqrt(variance))\n        means[band.index] = mean\n        sample_stds[band.index] = sample_std\n        if sample_std > eps:\n            correction = np.float32(np.sqrt(np.float32(n) / np.float32(n - 1)))\n            scales[band.index] = np.float32(correction / sample_std)\n        else:\n            scales[band.index] = sample_std\n    return BuildBarksBandStatistics(means, sample_stds, scales)\n
+
+
+@dataclass(frozen=True, slots=True)
+class BuildBarksBandStatistics:
+    means: object
+    sample_standard_deviations: object
+    scales: object
+
+
+def buildbarks_band_statistics(spectrum_bins, *, standard_deviation_epsilon: float = 1e-6):
+    """Recover per-band mean and adjusted inverse-spread arrays.
+
+    The dispatched helper 0x140001e30's native implementations sum the
+    band values and squared values, then calculate:
+        mean = sum(x) / n
+        sample_variance = max((n*sum(x*x)-sum(x)**2)/(n*(n-1)), 0)
+        sample_std = sqrt(sample_variance)
+
+    BuildBarks then applies sqrt(n/(n-1))/sample_std when sample_std is
+    greater than 1e-6. Algebraically this equals inverse population std.
+    If sample_std <= 1e-6, the native code leaves the sample_std value
+    unchanged in the scale array. This edge behavior is preserved here.
+    """
+    import numpy as np
+    values = _validated_band_vector(spectrum_bins, 'spectrum_bins', BUILD_BARKS_BIN_COUNT)
+    if not np.isfinite(standard_deviation_epsilon) or standard_deviation_epsilon <= 0:
+        raise ValueError('standard_deviation_epsilon must be positive and finite')
+    means = np.empty(len(BUILD_BARKS_BANDS), dtype=np.float32)
+    sample_stds = np.empty(len(BUILD_BARKS_BANDS), dtype=np.float32)
+    scales = np.empty(len(BUILD_BARKS_BANDS), dtype=np.float32)
+    eps = np.float32(standard_deviation_epsilon)
+    for band in BUILD_BARKS_BANDS:
+        samples = values[band.start_bin:band.stop_bin].astype(np.float64, copy=False)
+        n = band.bin_count
+        total = float(np.sum(samples, dtype=np.float64))
+        total_sq = float(np.dot(samples, samples))
+        mean = np.float32(total / n)
+        numerator = max(n * total_sq - total * total, 0.0)
+        variance = numerator / (n * (n - 1))
+        sample_std = np.float32(np.sqrt(variance))
+        means[band.index] = mean
+        sample_stds[band.index] = sample_std
+        if sample_std > eps:
+            correction = np.float32(np.sqrt(np.float32(n) / np.float32(n - 1)))
+            scales[band.index] = np.float32(correction / sample_std)
+        else:
+            scales[band.index] = sample_std
+    return BuildBarksBandStatistics(means, sample_stds, scales)
