@@ -286,27 +286,30 @@ These are image/pixel preprocessing kernels, not proof of the audio fingerprint 
 
 ## 5A. Latest native-disassembly findings (2026-12-10)
 
-Read native-precise-callgraph.md for native function ranges and control flow, native-precise-aggregation.md for the add/max aggregation, native-correlatepearson-math.md for the Pearson equation, and native-cross-product-helper.md for the CPU-dispatched dot-product helper.
+Read native-precise-callgraph.md for native function ranges and control flow, native-precise-aggregation.md for the add/max aggregation, native-correlatepearson-math.md for the Pearson equation, and native-cross-product-helper.md for the native cross-product dispatch.
 
 Confirmed:
 
 - CalculateSkeleton computes bucketed population standard deviation: sqrt(max(0, mean(x*x)-mean(x)^2)), with at most 661,500 source floats and at least 100 output elements.
-- PreciseBuild calls BuildBarks and post-processes 12 descriptor slots. Their semantic identities remain unknown.
-- CorrelatePearson requires N>=M and emits N-M+1 sliding candidates using the scaled Pearson formula: (M*dot-sumX*sumY)/(sqrt(max(M*sumX2-sumX^2,0))*sqrt(max(M*sumY2-sumY^2,0))).
-- Native Pearson post-processing replaces NaN/Infinity with zero and clamps to [-1.0,1.25].
-- The dot[k] cross-product candidates come from wrapper 0x140001a40, which dispatches to six CPU-specific targets through the function table at 0x140dcf258. Its exact optimized algorithm is still under analysis.
-- The 23-part add/max and bidirectional 12-slot aggregations are independently implemented in src/similarity/precise_aggregation.py.
-- src/similarity/native_pearson.py implements the recovered per-offset Pearson calculation and accepts optional dot_products so CPU FFT/OpenCL can provide cross-products.
+- PreciseBuild calls BuildBarks and post-processes 12 descriptor slots. Their semantic labels remain unknown.
+- CorrelatePearson requires N>=M and emits N-M+1 candidate scores using the recovered scaled Pearson equation. NaN/Infinity becomes zero; output is clamped to [-1.0,1.25].
+- The 23-part and bidirectional 12-slot add/max score reducers are implemented in precise_aggregation.py.
+- Cross-product helper 0x140001a40 dispatches to six CPU-specific targets.
+- Dispatch target index 5 (0x14000dae0) contains an AVX-512 direct FMA candidate generator (0x140059e00) and a separate power-of-two transform/complex-multiply route. The transform route creates/configures a descriptor, copies/zeroes work buffers, invokes two transform-object method entries, and uses 0x14005b280 for interleaved complex multiplication. This is strong evidence of an FFT-style frequency-domain correlation path.
+- Target 0x14000dae0 uses a size metric compared with 383, plus a separate mode field. Do not describe 383 as a universal template-length cutoff. The meanings of the extra parameter and mode field are not known.
+- The other five dispatch target bodies are not yet fully mapped; do not generalize the AVX-512 target's internal structure to all six.
+- native_pearson.py accepts raw CPU FFT or GPU FFT dot products. opencl_fft_audio.py now exposes cross_correlate() for raw GPU candidates, which can feed the same Pearson normalization.
 
 Unresolved:
 
-- Complete algorithm behind the six native 0x140001a40 implementation targets.
-- Exact 12-slot candidate transform in 0x1408effd0.
+- Exact math inside native 0x1408effd0 per-slot candidate transform.
+- Complete internal algorithms and dispatch conditions for cross-product targets 0-4.
+- Exact scale/transform convention and scratch-buffer semantics in target 5's transform route.
 - Semantic meaning of the 12 descriptors and 23 partitions.
-- PCM decode/canonicalization and full feature generation through LoadSound, BuildBarks, CalculateFFTDeflection, PreciseBuild.
-- Full end-to-end score parity against original Precise API.
+- PCM decode/canonicalization and full feature generation through LoadSound, BuildBarks, CalculateFFTDeflection, and PreciseBuild.
+- End-to-end score parity against the original application's Precise scripting API.
 
-Do not label 12 descriptors as Bark bands or 23 partitions as time windows without evidence. Do not map +0x20/+0x28 to Content/Precise solely from offsets.
+Do not label the 12 descriptors as Bark bands or the 23 partitions as time windows without evidence. Do not infer Content/Precise identities from object offsets alone.
 
 ## 6. Current independent repository implementation
 

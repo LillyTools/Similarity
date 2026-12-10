@@ -76,6 +76,57 @@ class OpenCLFFTAudioMatcher:
         if self.local_size < 1:
             raise OpenCLUnavailableError("OpenCL device reports an invalid work-group size")
 
+    def cross_correlate(self, signal: np.ndarray, template: np.ndarray) -> np.ndarray:
+        """Return raw sliding dot products calculated by the OpenCL FFT kernels.
+
+        The result contains len(signal)-len(template)+1 values. It can be
+        passed to native_pearson.correlate_pearson_candidates(..., dot_products=)
+        to apply the recovered Pearson normalization and native [-1.0, 1.25] clamp.
+        This method returns only the cross-product stage, not normalized scores.
+        """
+        cl = self.cl
+        x = np.ascontiguousarray(_as_audio_vector(signal, "signal"), dtype=np.float32)
+        y = np.ascontiguousarray(_as_audio_vector(template, "template"), dtype=np.float32)
+        if y.size > x.size:
+            raise ValueError("template cannot be longer than signal")
+        if y.size > self.FFT_SIZE:
+            raise ValueError(f"template cannot be longer than {self.FFT_SIZE} samples")
+
+        output_count = int(x.size - y.size + 1)
+        step = self.FFT_SIZE - int(y.size) + 1
+        block_count = (output_count + step - 1) // step
+        dots = np.empty(output_count, dtype=np.float32)
+
+        mf = cl.mem_flags
+        signal_buf = cl.Buffer(self.context, mf.READ_ONLY | mf.COPY_HOST_PTR, hostbuf=x)
+        template_buf = cl.Buffer(self.context, mf.READ_ONLY | mf.COPY_HOST_PTR, hostbuf=y)
+        template_real_buf = cl.Buffer(self.context, mf.READ_WRITE, self.FFT_SIZE * 4)
+        template_imag_buf = cl.Buffer(self.context, mf.READ_WRITE, self.FFT_SIZE * 4)
+        dots_buf = cl.Buffer(self.context, mf.WRITE_ONLY, dots.nbytes)
+
+        self.program.prepare_reversed_template_fft(
+            self.queue,
+            (self.local_size,),
+            (self.local_size,),
+            template_buf,
+            np.int32(y.size),
+            template_real_buf,
+            template_imag_buf,
+        )
+        self.program.correlate_fft_blocks(
+            self.queue,
+            (block_count * self.local_size,),
+            (self.local_size,),
+            signal_buf,
+            np.int32(x.size),
+            np.int32(y.size),
+            template_real_buf,
+            template_imag_buf,
+            dots_buf,
+        )
+        cl.enqueue_copy(self.queue, dots, dots_buf).wait()
+        return dots
+
     def compare(self, signal: np.ndarray, template: np.ndarray) -> np.ndarray:
         """Return one Pearson-normalized score for each valid alignment."""
         cl = self.cl

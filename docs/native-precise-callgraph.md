@@ -306,6 +306,16 @@ An independent readable implementation is in src/similarity/native_pearson.py. I
 
 See native-correlatepearson-math.md for a fuller evidence breakdown.
 
+### 6.5.1 Native dot-product helper: further target-5 findings
+
+The wrapper 0x140001a40 dispatches to six implementation addresses listed in native-cross-product-helper.md. The sixth table entry (dispatch index 5) targets 0x14000dae0.
+
+In this target, two candidate-generation routes are visible:
+
+- A direct vector route calls 0x140059e00; the callee uses ZMM vector registers, masked memory operations, lane permutations, and fused multiply-add loops to create multiple shifted dot-product candidates.
+- A transform route computes power-of-two transform dimensions from the two input lengths, configures transform/workspace metadata via 0x140003700 and 0x140004720, copies and zeroes work buffers, invokes transform-object methods through 0x1400596a0 / 0x1400598e0, and uses 0x14005b280 for interleaved complex multiplication. This is high-confidence evidence of a frequency-domain convolution/correlation route.
+
+An internal metric is compared with 0x17f (383), but a separate mode field also controls the route. It is not a universal threshold on the template length. The parameter meaning and the other five target bodies remain open.
 ### 6.6 The 23-part wrapper: how A and B are produced
 
 Helper: `0x1409059a0–0x140905cba`.

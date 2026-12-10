@@ -48,11 +48,11 @@ When the denominator is zero, division produces a non-finite result. The native 
 
 ## 5. Independent implementation
 
-src/similarity/native_pearson.py implements this normalization independently. Prefix sums calculate the rolling first and second moments. NumPy valid correlation supplies dot products by default. An optional dot_products argument lets the repository's CPU FFT or OpenCL backend provide the cross-product vector.
+src/similarity/native_pearson.py implements this normalization independently. Prefix sums calculate the rolling first and second moments. NumPy valid correlation supplies dot products by default. An optional dot_products argument lets the repository's CPU FFT or OpenCL backend provide the cross-product vector. The OpenCL FFT matcher exposes the raw result through OpenCLFFTAudioMatcher.cross_correlate.
 
 The independent code uses float64 intermediates for numerical stability and returns float32. The original executable uses single-precision vector paths in parts of the calculation and an optimized, CPU-dispatched cross-product backend, so bit-for-bit equality is not claimed. The recovered equation and post-processing behavior are the target.
 
-Tests in tests/test_native_pearson.py cover exact alignment, random-data agreement with numpy.corrcoef, negative polarity, constant inputs, equal-length vectors, invalid inputs, and non-finite inputs.
+Tests in tests/test_native_pearson.py cover exact alignment, random-data agreement with numpy.corrcoef, negative polarity, constant inputs, equal-length vectors, invalid inputs, non-finite inputs, and integration of 512-point CPU FFT dot products into the native Pearson normalizer.
 
 ## 6. Remaining unknowns
 

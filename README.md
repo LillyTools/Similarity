@@ -31,7 +31,7 @@ See [AI_HANDOFF_PRECISE.md](docs/AI_HANDOFF_PRECISE.md) before changing the fing
 - src/similarity/native_pearson.py — recovered native sliding Pearson candidate formula.
 - src/similarity/fft_correlation.py — 512-point block-FFT CPU reference.
 - src/similarity/opencl_audio.py — direct-parallel OpenCL baseline.
-- src/similarity/opencl_fft_audio.py — 512-point block-FFT OpenCL backend.
+- src/similarity/opencl_fft_audio.py — 512-point block-FFT OpenCL backend, including raw cross_correlate() output for native Pearson normalization.
 - src/similarity/precise_aggregation.py — recovered Precise 23-part / 12-slot reducers.
 - src/similarity/kernels/fft_correlation.cl — independent OpenCL C kernels.
 - docs/reverse-engineering-notes.md — binary and algorithm analysis.

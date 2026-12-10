@@ -2,6 +2,7 @@ import numpy as np
 import pytest
 
 from similarity.native_pearson import correlate_pearson_candidates
+from similarity.fft_correlation import fft_cross_correlation_sums
 
 
 def test_finds_exactly_inserted_template():
@@ -74,3 +75,18 @@ def test_precomputed_cross_products_match_internal_reference():
 def test_precomputed_cross_product_length_is_validated():
     with pytest.raises(ValueError):
         correlate_pearson_candidates(np.ones(10), np.ones(3), dot_products=np.ones(2))
+
+
+def test_512_point_fft_dot_products_feed_native_pearson():
+    rng = np.random.default_rng(9917)
+    template = rng.normal(size=173).astype(np.float32)
+    data = rng.normal(size=4096).astype(np.float32)
+    data[1921:1921 + template.size] = template
+
+    fft_dots = fft_cross_correlation_sums(data, template, fft_size=512)
+    fft_scores = correlate_pearson_candidates(data, template, dot_products=fft_dots)
+    direct_scores = correlate_pearson_candidates(data, template)
+
+    np.testing.assert_allclose(fft_scores, direct_scores, rtol=3e-5, atol=3e-5)
+    assert int(np.argmax(fft_scores)) == 1921
+    assert float(fft_scores[1921]) == pytest.approx(1.0, abs=2e-5)
