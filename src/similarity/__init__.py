@@ -3,6 +3,7 @@
 from .audio_correlation import MatchResult, best_match, normalized_cross_correlation
 from .fft_correlation import fft_cross_correlation_sums, fft_normalized_cross_correlation
 from .opencl_fft_audio import OpenCLFFTAudioMatcher
+from .native_pearson import correlate_pearson_candidates
 from .precise_aggregation import precise_12_slot_bidirectional_score, precise_23_part_score
 
 __all__ = [
@@ -12,6 +13,7 @@ __all__ = [
     "fft_cross_correlation_sums",
     "fft_normalized_cross_correlation",
     "OpenCLFFTAudioMatcher",
+    "correlate_pearson_candidates",
     "precise_12_slot_bidirectional_score",
     "precise_23_part_score",
 ]

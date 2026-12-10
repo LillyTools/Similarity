@@ -13,7 +13,7 @@ This repository is not the original application's source code, is not affiliated
 - Independent implementations and tests for the recovered 23-part and bidirectional 12-slot Precise aggregation stages.
 - Binary analysis notes separating observed facts, public documentation, inferences, and unresolved details.
 
-Important scope boundary: this is the correlation primitive, not a full replacement for Similarity's acoustic fingerprints. The complete PCM-to-feature extraction, Bark-band construction, skeleton/correlogram generation, and final pair-score composition remain under investigation. Similarity's Content and Precise methods are distinct; the current implementation focuses on the 512-point FFT correlation primitive associated with the OpenCL/Precise path.
+Important scope boundary: the per-offset Pearson equation and the 23-part / 12-slot aggregation have independent implementations. This is not yet a full replacement for Similarity's acoustic fingerprints: PCM-to-feature extraction, exact dot-product internals, per-slot transformation, and end-to-end score parity remain under investigation. Similarity's Content and Precise methods are distinct; the current implementation focuses on the 512-point FFT correlation primitive associated with the OpenCL/Precise path.
 
 ## Install
 
@@ -27,13 +27,15 @@ See [AI_HANDOFF_PRECISE.md](docs/AI_HANDOFF_PRECISE.md) before changing the fing
 
 ## Main modules
 
-- src/similarity/audio_correlation.py — direct CPU Pearson correlation.
+- src/similarity/audio_correlation.py — direct CPU Pearson correlation baseline.
+- src/similarity/native_pearson.py — recovered native sliding Pearson candidate formula.
 - src/similarity/fft_correlation.py — 512-point block-FFT CPU reference.
 - src/similarity/opencl_audio.py — direct-parallel OpenCL baseline.
 - src/similarity/opencl_fft_audio.py — 512-point block-FFT OpenCL backend.
 - src/similarity/precise_aggregation.py — recovered Precise 23-part / 12-slot reducers.
 - src/similarity/kernels/fft_correlation.cl — independent OpenCL C kernels.
 - docs/reverse-engineering-notes.md — binary and algorithm analysis.
+- docs/native-correlatepearson-math.md — recovered CorrelatePearson formula and evidence.
 
 ## GPU validation
 

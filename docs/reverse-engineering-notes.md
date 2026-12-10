@@ -114,3 +114,10 @@ The multiplier at `0x140d7b6b8` is float32 `0x3d321643` = `1/23` (approximately 
 The alternate bidirectional 12-slot path computes `S1/S2` as the max of each direction's elementwise accumulated candidate vector divided by 12, and `M1/M2` as the mean of the twelve per-slot maxima. Its final score is `clamp(0.5 * max(S1+S2,0)^2 / (M1+M2),0,1)` when the denominator exceeds `1e-6`.
 
 These recovered reducers are implemented independently in `src/similarity/precise_aggregation.py`. Upstream candidate generation and full audio feature extraction remain unresolved.
+
+
+## Recovered CorrelatePearson per-offset equation
+
+Follow-up x64 disassembly established that each valid offset uses the scaled Pearson calculation: numerator = M*dot - sumX*sumY; varX = max(M*sumX2-sumX^2,0); varY = max(M*sumY2-sumY^2,0); candidate = numerator/(sqrt(varX)*sqrt(varY)). The native path replaces non-finite results with zero and clamps to [-1.0,1.25].
+
+The dot-product candidate vector comes from dispatched helper 0x140001a40. Its exact internal implementation remains open. An independent implementation is provided by src/similarity/native_pearson.py and accepts an optional precomputed dot_products vector so the FFT/OpenCL cross-product stage can be reused.

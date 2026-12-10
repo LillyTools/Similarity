@@ -274,43 +274,38 @@ This formula is grounded in the scalar instruction sequence: add the two directi
 
 Do not label this path Content, nor assume it is the only Precise path. The method name `CalculatePrecise` covers both data layouts.
 
-### 6.5 `CorrelatePearson`: sliding candidates, quotient normalization, and value sanitizing
+### 6.5 CorrelatePearson — per-offset Pearson equation recovered
 
-Function: `0x1408fa480–0x1408fbadc`.
+Function range: 0x1408fa480–0x1408fbadc.
 
-The method name contains “Pearson”, but the native function does not simply return one ordinary Pearson coefficient. It builds intermediate arrays for a set of shifted alignments, applies a division stage, sanitizes floating-point values, clamps the range, and returns a success/status byte while its numeric outputs are written through caller-provided buffers.
+The function validates required pointers and requires the longer data length N to be at least template length M. It emits N-M+1 candidate values to an output vector and returns status through AL.
 
-**Observed input validation and dimensions:**
+For every offset k, x is the M-value data window and y is the complete template. The instruction sequence establishes rolling sums, squared sums, and a candidate cross-product vector:
 
-- The first data pointer (RCX), second data pointer (R8), and an additional required pointer passed on the stack must be non-null.
-- The first length (EDX) must be greater than or equal to the second length (R9D).
-- Let `N = EDX` and `M = R9D`. The function computes `diffLen = N - M` and `candidateCount = diffLen + 1`.
-- It allocates scratch float vectors sized from `N`, `candidateCount`, and `candidateCount + 1`.
-- The main arithmetic loop processes four neighboring float positions per inner iteration. It uses shifted source pointers and rolling scalar accumulators to populate temporary vectors.
+~~~text
+numerator[k] = M*dot[k] - sum_x[k]*sum_y
+var_x[k] = max(M*sum_x2[k] - sum_x[k]^2, 0)
+var_y = max(M*sum_y2 - sum_y^2, 0)
+score[k] = numerator[k] / (sqrt(var_x[k]) * sqrt(var_y))
+~~~
 
-**Important interpretation boundary:** the loop clearly creates offset-dependent data, but the exact equation for every temporary vector has not yet been fully reduced to a high-level formula. It should currently be described as a sliding/shifted alignment calculation, not as a proven classic Pearson coefficient.
+This is algebraically the standard Pearson coefficient. The disassembly establishes the following processing order:
 
-**Observed post-processing stages:**
+1. 0x140001bc0 squares both the longer data vector and shorter template.
+2. 0x140001bf0 obtains sums. The function calculates the initial M-sample data window sum and squared sum, plus the complete template sum and squared sum.
+3. The unrolled rolling loop updates data-window sums by subtracting the outgoing value and adding the incoming value. It updates raw and squared data and handles four adjacent candidates per iteration.
+4. 0x140001a40 creates the cross-product candidate vector dot[k]. Its exact inner implementation remains to be reconstructed, but the following arithmetic uses it as the dot-product term.
+5. The dot product is multiplied by M. The rolling raw-data sum is multiplied by sum_y and subtracted to make the numerator.
+6. The rolling squared-data sum is multiplied by M, then squared raw-data sum is subtracted. The template's scaled centered squared sum is calculated in an extra sentinel slot.
+7. Both scaled variance terms are clamped at zero and square-rooted. Their product is the denominator.
+8. The dispatched division helper writes numerator/denominator.
+9. NaN and Infinity are replaced with zero. The final clamp is [-1.0, 1.25].
 
-1. At `0x1408fb814`, the function calls dispatch stub `0x140001f80` with two float-vector pointers and size-related arguments. The dispatch uses the CPU-feature selector at `0x140dcf008` and table at `0x140dcf958`. The selected implementation contains wide-vector floating-point division (`vdivps`) and explicit handling for zero denominators and non-finite division results. The call site passes two candidate-sized float vectors and a count to the dispatched division routine. The selected implementation contains `vdivps` and explicit denominator-zero / non-finite handling. The precise numerator/denominator meaning of those vectors is still unresolved; do not assign a named statistical interpretation to the quotient yet.
-2. It then scans the produced vector and calls `0x140a00cc4` for each value. That wrapper passes the float to `0x1409fcdc4`, which classifies the IEEE-754 value: normal/zero values are non-positive return classes, while infinity and NaN return positive classes. When the class is positive, the caller replaces that vector element with a fallback 32-bit value held in a register. The fallback's semantic meaning is not established.
-3. At `0x1408fb878`, the function calls dispatch stub `0x140001fb0`, whose CPU-feature table begins at `0x140dcf998`. Its selected SIMD implementation performs a lower/upper bound substitution over the float vector. The call site supplies:
-   - lower bound = `-1.0`;
-   - lower replacement = `-1.0`;
-   - upper bound = `1.25`;
-   - upper replacement = `1.25`.
-   
-   Thus finite vector values outside that interval are replaced by the corresponding endpoint. The upper endpoint is 1.25, not 1.0; do not silently change it to a conventional correlation range.
-4. The function frees its temporary vectors and returns success/failure through AL. It does not return the final file-pair similarity scalar directly.
+Zero-variance windows therefore become zero after native non-finite sanitization. The upper bound 1.25 is unusual for Pearson correlation but is the literal bound in this executable; do not silently replace it with 1.0.
 
-**What this establishes:** `CorrelatePearson` is a multi-stage shifted-alignment and normalization primitive used by the 23-part branch. Its name and the surrounding pipeline suggest a Pearson-oriented operation, but the exact feature normalization, per-offset score equation, fallback value, and final scalar aggregation still need deeper data-flow tracing.
+The independently authored reference is in src/similarity/native_pearson.py. It uses float64 intermediates and allows a precomputed dot_products vector so FFT/OpenCL dot-product output can be injected. Formula-level equivalence is targeted; bit-for-bit equivalence to the native float32 SIMD code is not claimed.
 
-**Next call sites to inspect:**
-
-- `0x140001f80` dispatch → vector division / safe zero and non-finite handling.
-- `0x140001fb0` dispatch → bounded substitution; implementation targets include `0x140aacb40`, `0x140ab37f0`, `0x140aba690`, `0x140ac1080`, `0x140ac7ae0`, and `0x140acecc0`.
-- `0x140a00cc4` → IEEE-754 classification wrapper.
-- Earlier in the function, the helper calls at `0x140001ad0`, `0x140001b60`, `0x140001bc0`, `0x140001bf0`, `0x140001c20`, and `0x140001fb0` should be mapped to their underlying vector operations before implementing the exact score.
+See native-correlatepearson-math.md for a complete equation and evidence checklist.
 
 ### 6.6 The 23-part wrapper: how A and B are produced
 

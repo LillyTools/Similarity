@@ -286,30 +286,33 @@ These are image/pixel preprocessing kernels, not proof of the audio fingerprint 
 
 ## 5A. Latest native-disassembly findings (2026-12-10)
 
-**Correction:** 0x140001c80 is elementwise float-array addition; 0x140001cb0 is maximum reduction. The 23-part multiplier at 0x140d7b6b8 is float32 1/23 (bits 0x3d321643, approximately 0.043478261679410934), not 0.034375. The exact 23-part and bidirectional 12-slot equations are documented in native-precise-aggregation.md and independently implemented in src/similarity/precise_aggregation.py.
+Read native-precise-callgraph.md for address-specific function ranges, native-precise-aggregation.md for the SIMD add/max aggregation, and native-correlatepearson-math.md for the recovered per-offset equation.
 
-**Important correction and newly resolved SIMD operations:** `0x140001c80` is elementwise float-array addition; `0x140001cb0` is maximum reduction. The 23-part scale at `0x140d7b6b8` is float32 `1/23` (`0x3d321643`, approximately `0.043478261679410934`), not `0.034375`. See [native-precise-aggregation.md](native-precise-aggregation.md) and the updated native call-graph report. The repository now includes independent tested aggregation code in `src/similarity/precise_aggregation.py`.
+Confirmed native behavior:
 
+- CalculateSkeleton computes bucketed population standard deviation: sqrt(max(0, mean(x*x) - mean(x)^2)). It processes at most 661,500 source floats and ensures at least 100 output elements.
+- PreciseBuild calls BuildBarks and post-processes 12 descriptor slots. The exact semantic labels of those descriptors remain unknown.
+- CorrelatePearson requires N >= M and emits N-M+1 candidate scores. For every candidate it computes (M*dot - sumX*sumY) divided by sqrt(max(M*sumX2-sumX^2,0))*sqrt(max(M*sumY2-sumY^2,0)). This is the scaled Pearson equation.
+- NaN/Infinity candidates are replaced by zero. The native clamp is [-1.0, 1.25], not [-1.0, 1.0].
+- The 23-part branch adds candidate vectors elementwise, takes per-part maxima, then calculates A=max(sum_p(C[p,k]))/23 and B=mean_p(max_k(C[p,k])). Its final score is clamp(((max(A,0)/B)*max(A,0))^2,0,1) for B>1e-6.
+- The alternate bidirectional 12-slot branch calculates S1/S2 as the maximum of the elementwise accumulated candidate vectors divided by 12 and M1/M2 as means of per-slot maxima. The final score is clamp(0.5*max(S1+S2,0)^2/(M1+M2),0,1) for denominator >1e-6.
+- 0x140001c80 is elementwise float addition, 0x140001cb0 is maximum reduction, and 0x140001fe0 is arithmetic mean.
 
-Read [native-precise-callgraph.md](native-precise-callgraph.md) for address-specific function ranges, call flow, recovered score equations, and detailed `CorrelatePearson` / 23-part wrapper analysis.
+Independent implementation:
 
-New findings:
+- src/similarity/native_pearson.py: recovered per-offset Pearson candidate normalization; optional dot_products parameter accepts CPU FFT/OpenCL cross-product candidates.
+- src/similarity/precise_aggregation.py: recovered 23-part and bidirectional 12-slot post-candidate aggregation.
+- tests/test_native_pearson.py and tests/test_precise_aggregation.py cover mathematical edge cases and deterministic examples.
 
-- `CalculateSkeleton` computes a bucketed population standard deviation: `sqrt(max(0, mean(x*x) - mean(x)^2))`. It caps input processing at 661,500 floats and ensures the output has at least 100 elements.
-- `PreciseBuild` calls `BuildBarks` and performs 12 descriptor-slot post-processing passes. The slots' semantic labels are not yet known.
-- `CalculatePrecise` has two alternate feature-data layouts:
-  - When both object pointers at `+0x28` exist, helper `0x1409059a0` partitions both arrays into 23 slices. Each iteration calls `CorrelatePearson`, combines its candidate vector through dispatched helper `0x140001c80`, and writes one slice summary through `0x140001cb0`. The 23 summaries form a vector whose arithmetic mean is B. After all iterations, `0x140001cb0` reduces the common accumulated candidate vector to scalar A, then A is multiplied by approximately `0.043478261679410934 (float32 1/23)`. The exact combine/reduction equations are unresolved.
-  - The caller's final score expression for this path is `clamp(((max(A,0)/B)*max(A,0))^2, 0, 1)`, with a small positive-denominator guard.
-  - When both `+0x20` pointers exist, the alternate branch calls `PrecisePrecalculate`, then helper `0x1408f13c0` twice. That helper loops 12 feature slots per direction and produces averaged outputs. The caller's numeric formula is `clamp(0.5 * max(S1+S2,0)^2 / (M1+M2), 0, 1)` when the denominator exceeds `1e-6`.
-- **Correction to earlier drafts:** `PrecisePrecalculate` is called on the `+0x20` branch, not the `+0x28` / 23-part branch.
-- The generic helper at `0x140001fe0` is a CPU/SIMD-dispatched arithmetic-mean routine.
-- `CorrelatePearson` validates pointers and `N >= M`, constructs `N-M+1` offset candidates, and updates multiple shifted rolling-accumulator streams four candidates at a time. It then performs dispatched element-wise vector division, classifies/sanitizes exceptional float values, and clamps values to `[-1.0, 1.25]`. It returns success via AL and writes numeric arrays through output buffers; it does not directly return one Pearson coefficient.
-- The 23-part wrapper divides both vector lengths by 23, calls `CorrelatePearson` on corresponding slices, combines each output vector into a shared candidate accumulator, and creates one per-slice scalar summary. The final helper's precise math is still unknown; therefore A is only defined by its data flow and float32 1/23 multiplier, not by a guessed statistic.
-- The exact shifted-candidate equation, division operands' semantic meaning, exceptional fallback, `0x140001c80` combine operation, `0x140001cb0` reduction, and meanings of A / the 23 per-slice summaries remain unresolved.
+Still unresolved:
 
-- In the alternate `+0x20` branch, each of the 12 descriptors is processed by `0x1408effd0`. This slot helper computes `candidateCount = lengthA - lengthB + 1`, builds a shifted candidate vector through several SIMD-dispatched vector operations, and writes output vectors/status. Its internal equation is not yet resolved. `0x1408f13c0` then combines the slot outputs and averages over 12 slots.
+- Exact upstream cross-product implementation behind 0x140001a40.
+- Exact candidate-vector transform in the alternate 12-slot helper 0x1408efffd0.
+- Semantic interpretation of the 12 descriptors and 23 partitions.
+- PCM decoding/canonicalization, BuildBarks, PreciseBuild, and complete feature arrays.
+- End-to-end score parity with the original application's Precise scripting API.
 
-Do not label the 12 slots as Bark bands or the 23 segments as temporal frames without further proof. Do not assume the `+0x20` and `+0x28` layouts map to Content/Precise merely from their offsets.
+Do not label 12 descriptors as Bark bands or 23 partitions as time windows without evidence. Do not infer Content/Precise identities merely from +0x20/+0x28 object offsets.
 
 ## 6. Current independent repository implementation
 
