@@ -282,7 +282,7 @@ Before the SIMD sequence, the helper calls `0x140001a10` with length/count data 
 7. `0x140001c20` takes its square root.
 8. `0x140001c50` calculates `1.0 / std_like`; its caller passes the literal 1.0 at `0x140d7b75c`.
 
-Thus the produced pair is strongly consistent with a rolling mean/window-center vector and inverse-standard-deviation vector. The caller-derived normalization divisor and the producer of the per-slot template scalar values remain to be fully traced.
+Thus the produced pair is strongly consistent with a rolling mean/window-center vector and inverse-standard-deviation vector. The same window length M is used as the normalization divisor. In this executable, `CalculatePrecise` reads M=300 from global `0x140dd8028` and passes it to `PrecisePrecalculate`, which forwards it to `0x1408f06e0`. The two scalar statistics supplied to each per-slot operation are selected from paired prepared-statistics arrays at a center-aligned offset `(other_length - M) / 2`.
 
 The independent reference is `src/similarity/precise_window_stats.py`. It accepts `normalization_divisor` as an explicit argument rather than assuming it equals the window length.
 
@@ -477,4 +477,4 @@ The latest native disassembly establishes:
 - The `+0x20` path invokes `PrecisePrecalculate`, uses two 12-slot directional helper passes, and has a recovered scalar formula in terms of S1/S2 and M1/M2. The per-slot candidate operation sequence is now known; its center/scale operand semantics remain unknown.
 - The generic `0x140001fe0` call is a CPU/SIMD-dispatched arithmetic mean, not an unknown final scorer.
 
-**Status:** the native call graph and part of the final arithmetic are recovered. The exact feature semantics, the scalar A / 23 partition meanings, the caller-derived normalization divisor and template-side scalar producer mappings, and the full PCM-to-feature path remain open. This is not yet a complete end-to-end Precise implementation.
+**Status:** the native call graph and part of the final arithmetic are recovered. The exact feature semantics, the scalar A / 23 partition meanings, the precise identity of the 12 descriptors, and the full PCM-to-feature path remain open. This is not yet a complete end-to-end Precise implementation.

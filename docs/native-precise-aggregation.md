@@ -71,7 +71,7 @@ The caller runs this in both directions, producing S1, M1, S2, and M2, then comp
     score = 0                              if D <= 1e-6
     score = clamp(0.5 * N^2 / D, 0, 1)     otherwise
 
-This resolves the numeric aggregation. The exact per-slot candidate equation inside 0x1408effd0 and the semantic identity of each of the twelve feature descriptors remain open.
+This resolves the numeric aggregation. The per-slot candidate sequence is now identified as a Pearson-style windowed normalization using rolling mean and inverse-standard-deviation vectors. The semantic labels of the twelve feature descriptors remain open.
 
 ## 4. Recovered 12-slot per-candidate operation sequence
 
@@ -127,4 +127,10 @@ Do not claim that full Precise has been reconstructed until these upstream stage
 
 The two vector operands in the per-slot candidate formula are strongly consistent with a rolling mean and inverse-standard-deviation vector. The template-side scalar operands are consistent with their corresponding mean and inverse-standard-deviation values, but their producer mapping still needs confirmation.
 
-The 12-slot candidate output is clamped to `[0,1]`, using the constant at `0x140d7b75c` (1.0). The adjacent constant at `0x140d7b760` is 1.25 and is not the clamp argument at this callsite. The CorrelatePearson candidate output is separately clamped to `[-1,1]`.
+The 12-slot candidate output is clamped to `[0,1]`, using the constant at `0x140d7b75c` (1.0). The adjacent constant at `0x140d7b760` is 1.0 and is not the clamp argument at this callsite. The CorrelatePearson candidate output is separately clamped to `[-1,1]`.
+
+## 10. Fixed 300-value window used by the current Precise path
+
+The caller at `0x140906eab` passes the global value at `0x140dd8028` to `PrecisePrecalculate`. The stored value is integer 300. `PrecisePrecalculate` forwards that value as the window length M to `0x1408f06e0`; the same M is used as the divisor for the rolling first and second moments. Consequently, this executable's 12-slot Precise statistics use 300-sample windows and produce `N-300+1` candidate positions when the input contains N feature values.
+
+The two scalar statistics used in each `0x1408efffd0` call are selected from paired prepared-statistics arrays at a centered index derived from the other sequence length and M. They are consistent with the mean and inverse standard deviation for the aligned template-side window.

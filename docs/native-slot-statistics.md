@@ -29,7 +29,7 @@ std_like[k] = sqrt(variance_like[k])
 inverse_std_like[k] = 1.0 / std_like[k]
 ~~~
 
-The outputs are strongly consistent with a rolling window mean and rolling inverse standard deviation. The divisor is caller-derived; its full argument provenance is not yet conclusively traced. The independent function therefore requires `normalization_divisor` explicitly and does not silently set it to `M` or `M/2`.
+The outputs are strongly consistent with a rolling window mean and rolling inverse standard deviation. The divisor is window-length; its full argument provenance is not yet conclusively traced. The independent function therefore requires `normalization_divisor` explicitly and does not silently set it to `M` or `M/2`.
 
 ## Independent implementation
 
