@@ -5,6 +5,10 @@ This document records findings from x64 native disassembly of the uploaded `Simi
 
 > **CORRECTION — 2026-12-10:** Later disassembly resolved `0x140001c80` as elementwise float-array addition and `0x140001cb0` as float maximum reduction. The multiplier at `0x140d7b6b8` is float32 `0x3d321643` = `1/23` (approximately `0.043478261679410934`), not `0.034375`. The later sections in [Native Precise Aggregation Addendum](native-precise-aggregation.md) supersede any conflicting older wording below.
 
+## Corrected SIMD reducers and score math
+
+The helpers 0x140001c80 and 0x140001cb0 are no longer unknown: the former performs elementwise float addition and the latter maximum reduction. The exact 23-part scale is float32 1/23 at 0x140d7b6b8 (bits 0x3d321643, value approximately 0.043478261679410934). This replaces the earlier incorrect 0.034375 interpretation. See native-precise-aggregation.md for the exact data-flow equations.
+
 ## Evidence limits
 
 - The file is a Windows PE32+ x64 executable, not a .NET assembly.

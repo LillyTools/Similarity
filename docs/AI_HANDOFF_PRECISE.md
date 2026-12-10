@@ -286,6 +286,8 @@ These are image/pixel preprocessing kernels, not proof of the audio fingerprint 
 
 ## 5A. Latest native-disassembly findings (2026-12-10)
 
+**Correction:** 0x140001c80 is elementwise float-array addition; 0x140001cb0 is maximum reduction. The 23-part multiplier at 0x140d7b6b8 is float32 1/23 (bits 0x3d321643, approximately 0.043478261679410934), not 0.034375. The exact 23-part and bidirectional 12-slot equations are documented in native-precise-aggregation.md and independently implemented in src/similarity/precise_aggregation.py.
+
 **Important correction and newly resolved SIMD operations:** `0x140001c80` is elementwise float-array addition; `0x140001cb0` is maximum reduction. The 23-part scale at `0x140d7b6b8` is float32 `1/23` (`0x3d321643`, approximately `0.043478261679410934`), not `0.034375`. See [native-precise-aggregation.md](native-precise-aggregation.md) and the updated native call-graph report. The repository now includes independent tested aggregation code in `src/similarity/precise_aggregation.py`.
 
 
