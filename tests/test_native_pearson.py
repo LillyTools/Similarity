@@ -59,3 +59,18 @@ def test_template_longer_than_data_is_rejected():
 def test_non_finite_input_is_rejected():
     with pytest.raises(ValueError):
         correlate_pearson_candidates(np.array([1, np.nan]), np.ones(1))
+
+
+def test_precomputed_cross_products_match_internal_reference():
+    rng = np.random.default_rng(81)
+    data = rng.normal(size=100).astype(np.float32)
+    template = rng.normal(size=15).astype(np.float32)
+    raw_dots = np.correlate(data.astype(np.float64), template.astype(np.float64), mode="valid")
+    direct = correlate_pearson_candidates(data, template)
+    injected = correlate_pearson_candidates(data, template, dot_products=raw_dots)
+    np.testing.assert_array_equal(injected, direct)
+
+
+def test_precomputed_cross_product_length_is_validated():
+    with pytest.raises(ValueError):
+        correlate_pearson_candidates(np.ones(10), np.ones(3), dot_products=np.ones(2))
