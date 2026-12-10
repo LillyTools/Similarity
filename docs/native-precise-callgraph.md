@@ -231,7 +231,7 @@ Helper: `0x1408effd0–0x1408f06df`, called once per descriptor slot by `0x1408f
 - It receives a primary data pointer and two positive length parameters. It also requires additional pointer arguments passed on the stack.
 - It calculates `candidateCount = lengthA - lengthB + 1` and allocates a scratch float vector sized for those shifted positions.
 - Several CPU-feature-dispatched vector helper calls construct and transform the intermediate arrays. The visible calls include `0x140001a10`, `0x140001a40`, `0x140001a70`, `0x140001aa0`, `0x140001ad0`, `0x140001b00`, and `0x140001b30`.
-- It initializes additional scratch vectors through helpers `0x140001b60` and `0x140001b90`; the call sites pass scalar zero and the constant at `0x140d7b75c` (1.25) respectively.
+- It initializes additional scratch vectors through helpers `0x140001b60` and `0x140001b90`; the call sites pass scalar zero and the constant at `0x140d7b75c` (1.0) respectively.
 - On success it returns a status byte and leaves numeric data in its output vectors. Several failure branches log internal error codes and return false.
 
 **Interpretation boundary:**
@@ -252,7 +252,7 @@ The per-slot function `0x1408effd0` calls the following dispatch wrappers in ord
 | `0x140001b00` | Elementwise multiply by a second supplied vector. |
 | `0x140001b30` | Multiply the candidate vector by a supplied scalar. |
 | `0x140001b60` | Apply elementwise maximum with `0.0`. |
-| `0x140001b90` | Apply elementwise minimum with `1.25` (`0x140d7b75c`). |
+| `0x140001b90` | Apply elementwise minimum with `1.0` (`0x140d7b75c`). |
 
 The resulting neutral formula is:
 
@@ -262,12 +262,29 @@ v1[k] = center_vector[k] * center_scalar
 v2[k] = v0[k] - v1[k]
 v3[k] = v2[k] * scale_vector[k]
 v4[k] = v3[k] * scale_scalar
-candidate[k] = min(max(v4[k], 0), 1.25)
+candidate[k] = min(max(v4[k], 0), 1.0)
 ~~~
 
 The sequence is centered-and-scaled and has a Pearson-like shape, but the exact statistical meaning of the center/scale operands has not yet been established. The independent implementation is `src/similarity/precise_slot_candidates.py`; details and confidence boundaries are in `native-slot-candidate-math.md`.
 
 Before the SIMD sequence, the helper calls `0x140001a10` with length/count data and an additional integer value `13`. The visible helper calculates workspace/size metadata. The exact meaning of this mode-like value is unknown; do not assign it an FFT type without more evidence.
+
+### 6.3.3 Producer-side rolling statistics: `0x1408f06e0`
+
+`PrecisePrecalculate` calls this helper once for each of the twelve descriptor slots. It produces a rolling center-like vector and a rolling inverse-spread vector:
+
+1. `0x140001bc0` squares the descriptor feature vector.
+2. `0x140001bf0` calculates sums of the raw and squared arrays.
+3. Rolling loops update both sums using subtract-outgoing/add-incoming operations, unrolled four offsets at a time.
+4. `0x140001a70` divides both rolling arrays by a shared caller-derived divisor.
+5. The normalized first-moment vector is squared and subtracted from the normalized second-moment vector.
+6. The resulting variance-like vector is floored at `1e-6`.
+7. `0x140001c20` takes its square root.
+8. `0x140001c50` calculates `1.0 / std_like`; its caller passes the literal 1.0 at `0x140d7b75c`.
+
+Thus the produced pair is strongly consistent with a rolling mean/window-center vector and inverse-standard-deviation vector. The caller-derived normalization divisor and the producer of the per-slot template scalar values remain to be fully traced.
+
+The independent reference is `src/similarity/precise_window_stats.py`. It accepts `normalization_divisor` as an explicit argument rather than assuming it equals the window length.
 
 ### 6.4 Alternate `+0x20` path: recovered score combination
 
@@ -325,9 +342,9 @@ This is algebraically the standard Pearson coefficient. The machine code establi
 5. The function scales dot[k] by M and subtracts sum_x[k]*sum_y to form the numerator.
 6. It forms the scaled centered sum-of-squares terms, clamps them to zero, and takes square roots.
 7. The denominator is divided into the numerator through the dispatched IPP vector division path.
-8. NaN/Infinity results are replaced with zero, then outputs are clamped to [-1.0, 1.25].
+8. NaN/Infinity results are replaced with zero, then outputs are clamped to [-1.0, 1.0].
 
-Zero-variance inputs therefore become zero after native non-finite sanitization. The upper bound 1.25 is the literal bound in this executable and must not be changed to 1.0 in a parity implementation.
+Zero-variance inputs therefore become zero after native non-finite sanitization. The upper bound 1.0 is the literal bound in this executable and must not be changed to 1.0 in a parity implementation.
 
 The cross-product helper 0x140001a40 is a CPU-feature dispatch wrapper with six targets. See native-cross-product-helper.md for its table and known behavior. The complete internals of those targets are not yet resolved.
 
@@ -460,4 +477,4 @@ The latest native disassembly establishes:
 - The `+0x20` path invokes `PrecisePrecalculate`, uses two 12-slot directional helper passes, and has a recovered scalar formula in terms of S1/S2 and M1/M2. The per-slot candidate operation sequence is now known; its center/scale operand semantics remain unknown.
 - The generic `0x140001fe0` call is a CPU/SIMD-dispatched arithmetic mean, not an unknown final scorer.
 
-**Status:** the native call graph and part of the final arithmetic are recovered. The exact feature semantics, the scalar A / 23 partition meanings, the semantic identities of the 12 center/scale operands, and the full PCM-to-feature path remain open. This is not yet a complete end-to-end Precise implementation.
+**Status:** the native call graph and part of the final arithmetic are recovered. The exact feature semantics, the scalar A / 23 partition meanings, the caller-derived normalization divisor and template-side scalar producer mappings, and the full PCM-to-feature path remain open. This is not yet a complete end-to-end Precise implementation.

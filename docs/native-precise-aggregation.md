@@ -81,7 +81,7 @@ The `0x1408effd0` function called once for each of the twelve descriptors applie
 2. Multiply a supplied vector by a supplied scalar (`0x140001aa0`) and subtract that temporary vector from the current candidates (`0x140001ad0`).
 3. Multiply the current candidates elementwise by a second supplied vector (`0x140001b00`).
 4. Multiply the result by another supplied scalar (`0x140001b30`).
-5. Apply lower clamp 0 (`0x140001b60`) and upper clamp 1.25 (`0x140001b90`).
+5. Apply lower clamp 0 (`0x140001b60`) and upper clamp 1.0 (`0x140001b90`).
 
 Neutral operand form:
 
@@ -91,7 +91,7 @@ v1[k] = center_vector[k] * center_scalar
 v2[k] = v0[k] - v1[k]
 v3[k] = v2[k] * scale_vector[k]
 v4[k] = v3[k] * scale_scalar
-candidate[k] = min(max(v4[k], 0), 1.25)
+candidate[k] = min(max(v4[k], 0), 1.0)
 ~~~
 
 The operation order is observed from the call sequence and the dispatched targets. The semantic identities of the four center/scale operands are not yet recovered. It is reasonable to describe the operation shape as centered-and-scaled, but it is not yet proven that the inputs are exactly means and inverse standard deviations. The 12 slots must not be labelled as Bark bands without additional evidence.
@@ -119,3 +119,12 @@ The deterministic tests cover consistent and misaligned offsets across 23 partit
 6. Parity with real scores from the original application's Precise API.
 
 Do not claim that full Precise has been reconstructed until these upstream stages and real-file comparisons are complete.
+
+
+## 9. Rolling statistics supplied to the 12-slot candidate stage
+
+`0x1408f06e0`, called by `PrecisePrecalculate` for each of twelve descriptors, builds rolling first- and second-moment arrays. It divides both by a caller-derived normalization divisor, subtracts mean-squared from mean-square, floors the variance-like value at `1e-6`, computes its square root, and then its reciprocal using numerator `1.0`.
+
+The two vector operands in the per-slot candidate formula are strongly consistent with a rolling mean and inverse-standard-deviation vector. The template-side scalar operands are consistent with their corresponding mean and inverse-standard-deviation values, but their producer mapping still needs confirmation.
+
+The 12-slot candidate output is clamped to `[0,1]`, using the constant at `0x140d7b75c` (1.0). The adjacent constant at `0x140d7b760` is 1.25 and is not the clamp argument at this callsite. The CorrelatePearson candidate output is separately clamped to `[-1,1]`.

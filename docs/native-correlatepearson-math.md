@@ -29,7 +29,7 @@ Machine-code evidence:
 5. The native code multiplies dot[k] by M, multiplies sum_x[k] by sum_y, and subtracts to form the numerator.
 6. It forms the scaled centered sum-of-squares terms, clamps them at zero, takes square roots, and multiplies the data-window root by the template root.
 7. The dispatched division operation writes numerator divided by denominator.
-8. An IEEE-754 classifier replaces NaN and Infinity with zero. A final vector clamp limits the outputs to [-1.0, 1.25].
+8. An IEEE-754 classifier replaces NaN and Infinity with zero. A final vector clamp limits the outputs to [-1.0, 1.0].
 
 ## 3. Recovered equation
 
@@ -44,7 +44,7 @@ This is algebraically equivalent to the standard Pearson correlation coefficient
 
 ## 4. Exceptional values and output range
 
-When the denominator is zero, division produces a non-finite result. The native code classifies that result and replaces it with zero. It then clamps the candidate to -1.0 through 1.25. The upper bound is unusual for Pearson correlation, but it is the literal bound supplied by this executable and must be preserved when targeting parity.
+When the denominator is zero, division produces a non-finite result. The native code classifies that result and replaces it with zero. It then clamps the candidate to -1.0 through 1.0. The upper bound is unusual for Pearson correlation, but it is the literal bound supplied by this executable and must be preserved when targeting parity.
 
 ## 5. Independent implementation
 
