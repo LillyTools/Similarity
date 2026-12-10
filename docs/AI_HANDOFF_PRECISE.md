@@ -286,6 +286,12 @@ These are image/pixel preprocessing kernels, not proof of the audio fingerprint 
 
 ## 5A. Latest native-disassembly findings (2026-12-10)
 
+- CPU cross-product target 0x14000dae0 has two strategies: a direct AVX-512 kernel that accumulates 16 adjacent sliding dot products at once, and a DFT route.
+- The DFT route transforms both inputs, multiplies the packed complex spectra as A*conjugate(B), then transforms the product and copies candidate outputs. The plan object has the signature `DFT` at object offset +0x38.
+- Internal mode bytes observed in this target: 0=automatic direct/DFT selection using `trunc(min(N,M)*extra/max(N,M))` against 383; 1=direct; 2=transform; 3=tiled/chunked transform. These are internal option values, not confirmed UI labels.
+- `fft_cross_correlation_sums_full()` is now an independent CPU reference for the full-length DFT equation and can feed `correlate_pearson_candidates(..., dot_products=...)`. The original embedded OpenCL path remains a fixed 512-point overlap-add algorithm.
+- See `native-dft-cross-correlation.md` for exact stages and unresolved buffer-alignment details.
+
 Read native-precise-callgraph.md for the native call graph, native-precise-aggregation.md for add/max reducers, native-correlatepearson-math.md for the Pearson equation, native-cross-product-helper.md for cross-products, native-slot-candidate-math.md / native-slot-statistics.md for the 12-slot path, and native-bark-bands.md for the confirmed BuildBarks frequency partition.
 
 Confirmed:

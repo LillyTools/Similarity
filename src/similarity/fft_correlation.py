@@ -125,3 +125,49 @@ def fft_normalized_cross_correlation(
     scores[valid] = covariance[valid] / np.sqrt(denominator_squared[valid])
     np.clip(scores, -1.0, 1.0, out=scores)
     return scores.astype(np.float32)
+
+
+def fft_cross_correlation_sums_full(
+    signal: np.ndarray,
+    template: np.ndarray,
+    *,
+    fft_size: int | None = None,
+) -> np.ndarray:
+    """Compute all valid sliding dot products using one zero-padded DFT.
+
+    The transform size defaults to the next power of two at least
+    len(signal) + len(template) - 1. The spectral product is
+    FFT(signal) * conjugate(FFT(template)), which yields linear
+    cross-correlation after the inverse transform. Only valid offsets
+    0..N-M are returned.
+
+    This is an independent full-transform reference. The native executable
+    has its own size planner, transform implementation, packing, and
+    chunking rules; this function reproduces the mathematical result, not
+    the native buffer layout or bit-level numerical behavior.
+"""
+    x = _as_audio_vector(signal, "signal").astype(np.float64, copy=False)
+    y = _as_audio_vector(template, "template").astype(np.float64, copy=False)
+    if y.size > x.size:
+        raise ValueError("template cannot be longer than signal")
+
+    minimum_size = int(x.size + y.size - 1)
+    if fft_size is None:
+        transform_size = 1 << (minimum_size - 1).bit_length()
+    else:
+        if isinstance(fft_size, bool) or not isinstance(fft_size, (int, np.integer)):
+            raise TypeError("fft_size must be an integer or None")
+        transform_size = int(fft_size)
+        if transform_size < 2 or transform_size & (transform_size - 1):
+            raise ValueError("fft_size must be a power of two greater than one")
+        if transform_size < minimum_size:
+            raise ValueError("fft_size is too small for zero-padded linear correlation")
+
+    rfft = _scipy_fft.rfft if _scipy_fft is not None else np.fft.rfft
+    irfft = _scipy_fft.irfft if _scipy_fft is not None else np.fft.irfft
+    signal_spectrum = rfft(x, n=transform_size)
+    template_spectrum = rfft(y, n=transform_size)
+    cross_spectrum = signal_spectrum * np.conjugate(template_spectrum)
+    correlation = irfft(cross_spectrum, n=transform_size)
+    valid_count = x.size - y.size + 1
+    return correlation[:valid_count].astype(np.float32)

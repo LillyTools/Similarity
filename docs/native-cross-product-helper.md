@@ -35,9 +35,9 @@ This is the most thoroughly traced target so far. The entry uses AVX-512/EVEX in
 
 The target contains a direct candidate generator at 0x140059e00.
 
-Observed instruction features include ZMM vector operations, vfmadd231ps fused multiply-add loops, lane alignment/permutation operations such as valignd and vpermps, masked loads/stores for boundary candidates, and accumulation into a candidate output vector.
+Observed instruction features include ZMM vector operations, vfmadd231ps fused multiply-add loops, lane alignment/permutation operations such as valignd and vpermps, masked loads/stores for boundary candidates, and accumulation into a candidate output vector. The loop maintains sixteen candidate lanes while streaming template values, so one vector iteration accumulates sixteen neighboring sliding dot products in parallel.
 
-This is consistent with directly evaluating many shifted dot products in parallel. The function is called from the branch selected by the target's internal mode/size logic.
+This is directly evaluated sliding dot products, not a scalar-per-offset loop. The function is called from the branch selected by the target's internal mode/size logic.
 
 ### 3.2 Transform-based path
 
@@ -50,27 +50,37 @@ Observed sequence:
 3. It calls 0x140004720 to configure a transform descriptor. The callee creates/initializes a descriptor-like object using an indirect factory routine.
 4. It copies work-buffer segments through 0x140016580 and zero-fills regions through 0x140059dc0.
 5. It calls 0x1400596a0 and 0x1400598e0, which invoke different methods through the transform object's function table.
-6. It calls 0x14005b280. The arithmetic uses interleaved float pairs, vector shuffles, multiply, fused multiply-add, and fused multiply-subtract. This implements elementwise complex multiplication:
+6. It calls 0x14005b280. The arithmetic uses interleaved float pairs, vector shuffles, multiply, fused multiply-add, and fused multiply-subtract. The instruction-level scalar equations are:
 
 ~~~text
-(a + i*b) * (c + i*d) = (a*c - b*d) + i*(a*d + b*c)
+real = a_re*b_re + a_im*b_im
+imag = a_im*b_re - a_re*b_im
 ~~~
+
+This is `A * conjugate(B)`, not ordinary `A * B`. The packed DC/Nyquist endpoint terms are handled as real scalar products.
 
 7. The output is passed through additional transform-object calls and copied back into the candidate output region.
 
-**High-confidence interpretation:** descriptor creation, power-of-two sizing, transform execution interfaces, and pointwise complex multiplication form a frequency-domain convolution/correlation route. The exact transform implementation, normalization/scaling, and detailed buffer layout still require additional work. This report therefore labels it a transform/FFT-style path rather than claiming a recovered vendor FFT library or exact transform equations.
+**Confirmed mathematical interpretation:** two input transforms are executed, their spectra are multiplied as `A * conjugate(B)`, and a third transform call writes the result back. That is the frequency-domain form of cross-correlation. The plan object contains the four-byte signature `DFT` at object offset `+0x38`. The exact transform backend, scaling convention, packed layout, and every output-offset adjustment still require additional work; this does not identify a specific third-party DFT library.
 
 ### 3.3 Direct-versus-transform selection
 
-The target computes an internal integer heuristic in r9d from the smaller of the two input lengths, the larger length, and an additional caller-supplied parameter:
+The target reads a mode byte from the low byte of a caller-supplied option field. Mode values and the default heuristic route are visible in the branch structure. In mode 0, it computes an internal integer metric in r9d from the smaller of the two input lengths, the larger length, and an additional caller-supplied parameter:
 
 ~~~text
 metric = trunc(min(lengthA, lengthB) * extra_parameter / max(lengthA, lengthB))
 ~~~
 
-It compares this value with 0x17f (383). A separate mode field also influences the branch, so this is not a simple universal rule of length <= 383 means direct. The extra parameter and mode-field semantics have not yet been recovered.
+It compares this value with 0x17f (383). The observed low-byte mode branches are:
 
-The useful conclusion is that at least this CPU implementation contains both a direct SIMD candidate path and a transform-based path. The exact selection policy is data- and mode-dependent.
+- mode 0: automatic path; metric <= 383 selects the direct AVX-512 routine, while metric > 383 selects the transform route;
+- mode 1: direct SIMD path;
+- mode 2: transform path;
+- mode 3: a separate tiled/chunked transform path.
+
+These are internal option values observed in this build, not user-facing setting names. The semantic meaning of the extra metric parameter has not been recovered, so do not rewrite the automatic heuristic as a plain `min(length) > 383` threshold.
+
+The transform planner uses the full linear-correlation extent `N+M-1`, compares the longer and shorter lengths, and calculates power-of-two transform/workspace sizes. A strongly unbalanced case takes a tiled route with repeated transforms and chunk copies. The exact tile step, padding offsets, and boundary overlap policy are still being traced.
 
 ## 4. What is established across the six targets
 

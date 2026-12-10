@@ -29,7 +29,7 @@ See [AI_HANDOFF_PRECISE.md](docs/AI_HANDOFF_PRECISE.md) before changing the fing
 
 - src/similarity/audio_correlation.py — direct CPU Pearson correlation baseline.
 - src/similarity/native_pearson.py — recovered native sliding Pearson candidate formula.
-- src/similarity/fft_correlation.py — 512-point block-FFT CPU reference.
+- src/similarity/fft_correlation.py — 512-point block-FFT CPU reference plus full-length power-of-two DFT cross-correlation.
 - src/similarity/opencl_audio.py — direct-parallel OpenCL baseline.
 - src/similarity/opencl_fft_audio.py — 512-point block-FFT OpenCL backend, including raw cross_correlate() output for native Pearson normalization.
 - src/similarity/precise_aggregation.py — recovered Precise 23-part / 12-slot reducers.
@@ -40,6 +40,7 @@ See [AI_HANDOFF_PRECISE.md](docs/AI_HANDOFF_PRECISE.md) before changing the fing
 - docs/reverse-engineering-notes.md — binary and algorithm analysis.
 - docs/native-correlatepearson-math.md — recovered CorrelatePearson formula and evidence.
 - docs/native-cross-product-helper.md — CPU-dispatched native dot-product helper analysis.
+- docs/native-dft-cross-correlation.md — recovered target-5 DFT cross-correlation route.
 - docs/native-slot-candidate-math.md — recovered 12-slot centered Pearson candidate formula.
 docs/native-slot-statistics.md — rolling window means and inverse standard deviations.
 - docs/native-bark-bands.md — BuildBarks frequency edges, bin ranges, and per-band calculation.
