@@ -316,6 +316,7 @@ Do not label the 12 descriptors as Bark bands or the 23 partitions as time windo
 - `src/similarity/opencl_audio.py`: direct-parallel OpenCL correlation baseline.
 - `src/similarity/opencl_fft_audio.py`: independent OpenCL 512-point FFT path.
 - `src/similarity/precise_aggregation.py`: independently implemented 23-part and bidirectional 12-slot aggregation after candidate arrays are available.
+- `src/similarity/precise_slot_candidates.py`: independently implemented float32 per-slot candidate operation order with neutral center/scale operand names.
 - `src/similarity/kernels/fft_correlation.cl`: independent OpenCL C kernels.
 - `tests/test_audio_correlation.py` and `tests/test_fft_correlation.py`: deterministic mathematical tests.
 - `docs/reverse-engineering-notes.md`: condensed reverse-engineering notes.

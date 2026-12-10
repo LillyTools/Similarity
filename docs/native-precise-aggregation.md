@@ -73,17 +73,47 @@ The caller runs this in both directions, producing S1, M1, S2, and M2, then comp
 
 This resolves the numeric aggregation. The exact per-slot candidate equation inside 0x1408effd0 and the semantic identity of each of the twelve feature descriptors remain open.
 
-## 4. Independent implementation
+## 4. Recovered 12-slot per-candidate operation sequence
+
+The `0x1408effd0` function called once for each of the twelve descriptors applies the following operations after `0x140001a40` generates raw sliding dot products:
+
+1. Multiply the dot-product candidate vector by a float32 reciprocal of the shorter/template length `1/M` (`0x140001a70`).
+2. Multiply a supplied vector by a supplied scalar (`0x140001aa0`) and subtract that temporary vector from the current candidates (`0x140001ad0`).
+3. Multiply the current candidates elementwise by a second supplied vector (`0x140001b00`).
+4. Multiply the result by another supplied scalar (`0x140001b30`).
+5. Apply lower clamp 0 (`0x140001b60`) and upper clamp 1.25 (`0x140001b90`).
+
+Neutral operand form:
+
+~~~text
+v0[k] = dot[k] * float32(1/M)
+v1[k] = center_vector[k] * center_scalar
+v2[k] = v0[k] - v1[k]
+v3[k] = v2[k] * scale_vector[k]
+v4[k] = v3[k] * scale_scalar
+candidate[k] = min(max(v4[k], 0), 1.25)
+~~~
+
+The operation order is observed from the call sequence and the dispatched targets. The semantic identities of the four center/scale operands are not yet recovered. It is reasonable to describe the operation shape as centered-and-scaled, but it is not yet proven that the inputs are exactly means and inverse standard deviations. The 12 slots must not be labelled as Bark bands without additional evidence.
+
+The workspace-sizing helper `0x140001a10` is called before the cross-product stage with an additional integer value 13. It calculates size/workspace metadata; the precise meaning of the mode-like value 13 is still unknown.
+
+Independent implementation: `src/similarity/precise_slot_candidates.py`. It reproduces the observed float32 operation order with neutral parameter names. Tests: `tests/test_precise_slot_candidates.py`.
+
+## 5. Independent aggregation implementations
+
+The repository's `src/similarity/precise_aggregation.py` implements the two recovered post-candidate aggregation branches. `src/similarity/precise_slot_candidates.py` implements the preceding 12-slot candidate-vector operation order. Neither module decodes audio or constructs the original feature descriptors.
+## 6. Independent implementation
 
 The repository module src/similarity/precise_aggregation.py implements these two post-candidate aggregation stages. It accepts float32 matrices shaped (23, candidate_count) or (12, candidate_count) for each direction. It does not decode audio, create Bark features, reconstruct CorrelatePearson, or claim end-to-end equivalence with Similarity.
 
 The deterministic tests cover consistent and misaligned offsets across 23 partitions, non-positive values, consistent and misaligned bidirectional 12-slot alignment, invalid shapes, and non-finite inputs.
 
-## 5. Remaining unknowns
+## 7. Remaining unknowns
 
 1. Exact per-offset candidate construction in CorrelatePearson.
 2. Mathematical meanings of its division operands and the non-finite fallback value.
-3. Exact candidate construction performed by 0x1408effd0 for each of the 12 descriptors.
+3. The semantic identities and producer functions for center_vector, center_scalar, scale_vector, and scale_scalar in the 12-slot candidate stage.
 4. Semantic names and acoustic meaning of the 12 descriptors and 23 partitions.
 5. Complete PCM-to-feature path through LoadSound, BuildBarks, CalculateFFTDeflection, and PreciseBuild.
 6. Parity with real scores from the original application's Precise API.
