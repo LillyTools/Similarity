@@ -1,0 +1,384 @@
+# AI Handoff: Similarity.exe — Precise Audio Comparison
+
+> **Read this file first before continuing work on this repository.**
+>
+> Goal: independently understand and reproduce the **Precise** audio-comparison path of the Windows program Similarity. Do not confuse Precise with the older Content method. Do not claim that the entire algorithm has been recovered: the embedded GPU correlation kernel is understood much better than the native acoustic-fingerprint builder.
+
+## 1. Project objective and guardrails
+
+This repository studies an uploaded Windows executable named `Similarity.exe` and implements independent audio-similarity primitives.
+
+The aim is to understand:
+
+1. how the application prepares an audio file for Precise comparison;
+2. what feature/fingerprint data is produced;
+3. how two prepared fingerprints are aligned and correlated;
+4. how low-level correlation values become the final Precise score;
+5. how CPU and OpenCL work are divided.
+
+**Important:** the repository is not the original program's source code. The executable contains GAR Software copyright notices and embedded vendor OpenCL C source. Do not paste the original kernel or decompiled proprietary implementation into this repository. Write independent code from the mathematics and behavior established by analysis.
+
+When describing a finding, label it as one of:
+
+- **[BINARY-OBSERVED]** directly visible in the uploaded executable (PE structure, string, or embedded kernel operation);
+- **[OFFICIAL-DOC]** stated in Similarity's public help/API;
+- **[INFERENCE]** a reasonable interpretation of observed code, not yet confirmed by host/native call analysis;
+- **[UNKNOWN]** not established yet.
+
+Do not turn an inference into a fact just because it sounds plausible.
+
+## 2. What Precise means in the original application
+
+**[OFFICIAL-DOC]** Similarity exposes separate audio comparison methods named Tags, Content, and Precise. They can be enabled independently and have separate thresholds. The general help says the result window includes a pair when at least one enabled comparison method reaches its threshold (OR behavior).
+
+- **Tags** compares metadata such as album, artist, song title, and filename.
+- **Content** builds an acoustic fingerprint from audio content.
+- **Precise** also builds an acoustic fingerprint, but the vendor describes it as using newer and more accurate fingerprint-building technology than Content.
+- Both Content and Precise require an available decoder and a track longer than one minute.
+- Precise is a Premium feature.
+
+Public source: https://www.similarityapp.com/help/options-general
+
+**[OFFICIAL-DOC]** OpenCL acceleration is explicitly for the Precise method. The selected OpenCL device works as an additional compute device alongside the CPU. The vendor's benchmark compares the OpenCL device with one CPU core and warns against enabling OpenCL when transfer overhead makes it slower. The OpenCL settings expose a device, work-group size, and benchmark.
+
+Public source: https://www.similarityapp.com/help/options-opencl
+
+### Useful official scripting API for black-box tests
+
+The official scripting API exposes the methods needed to use the original application as a reference oracle:
+
+- `audio.prepare(item, ['precise'])` prepares the Precise method for one file.
+- `audio.calculate(file1, file2, 'precise')` calculates the pair score for Precise.
+- `settings.audio.precise` exposes the configured Precise threshold.
+- Pair/result objects expose a separate `precise` score field.
+
+Example from the documented API shape:
+
+~~~javascript
+var score = audio.calculate(
+    'C:\\Audio\\reference.flac',
+    'C:\\Audio\\reencoded.mp3',
+    'precise'
+);
+log(JSON.stringify(score));
+~~~
+
+Public source: https://www.similarityapp.com/scripting
+
+Use the original application only where the user has legitimate access to it. Keep the input files and application build/version fixed in each experiment. The API documentation does not establish the numeric score range by itself; measure it rather than assuming it is always 0–1.
+
+## 3. Uploaded executable: facts established so far
+
+**[BINARY-OBSERVED]**
+
+- File format: Windows PE32+, x86-64 GUI executable.
+- PE CLR/.NET runtime directory is empty: this is not a managed .NET assembly.
+- PE sections include `IPPCODE` and `IPPDATA`, consistent with bundled Intel IPP material.
+- The binary contains the embedded PDB path `C:\\Projects\\Similarity\\Similarity.Win\\Release64\\Similarity.pdb`. That PDB file was not supplied with the executable; the path alone does not provide source or symbols.
+- The binary contains `OpenCL.dll`, OpenCL runtime function names, device/context/program/kernel setup strings, and C++-style class/function names.
+- The binary contains an embedded OpenCL C source block. It is headed “Similarity OpenCL Kernel” and carries a GAR Software copyright notice.
+- The binary's PE timestamp is 2021-11-17. Do not treat that timestamp as a definitive product version.
+
+The executable's embedded function names are useful navigation landmarks, but they do not mean the full native function bodies can be recovered from strings alone.
+
+## 4. Precise-related native names found in the executable
+
+These names were found in the binary's embedded strings/type information. Their existence is **[BINARY-OBSERVED]**; their full native implementation has not yet been reconstructed.
+
+### Main comparer
+
+- `CAudioComparer::PrepareFile`
+- `CAudioComparer::InnerPrepareFile`
+- `CAudioComparer::CalculateFFTDeflection`
+- `CAudioComparer::CalculateSkeleton`
+- `CAudioComparer::CalculateCorrelogram`
+- `CAudioComparer::CalculatePrecise`
+- `CAudioComparer::CompareFile`
+- `CAudioComparer::ProcessCL`
+- `CAudioComparer::BlockCL`
+- `CAudioComparer::Check`
+- `CAudioComparer::CheckPrecalculate`
+- `CAudioComparer::GetCache`
+- `CAudioComparer::PrepareCache`
+- `CAudioComparer::SerializeCache`
+- `CAudioComparer::DeserializeCache`
+- `CAudioComparer::Compress`
+- `CAudioComparer::Decompress`
+
+### Shared math / sound preparation
+
+- `CFFT::Init`
+- `CFFT::Forward`
+- `CFFT::Magnitude`
+- `Similarity::LoadSound`
+- `Similarity::PrecisePrecalculate`
+- `Similarity::PreciseBuild`
+- `Similarity::BuildBarks`
+- `Similarity::CalculateMeanVar`
+- `Similarity::CrossCorrelation`
+- `Similarity::CorrelatePearson`
+
+### Indexer and cache
+
+- `CAudioIndexer::PrepareSound`
+- `CAudioIndexer::BuildBarks`
+- `CAudioIndexer::Precalculate`
+- `CAudioIndexer::CrossCorrelation`
+- `CAudioIndexer::CalculateMeanVar`
+- `CAudioAnalyzer::SerializeCache`
+- `CAudioAnalyzer::DeserializeCache`
+- `CAudioAnalyzer::GetCache`
+- `CAudioAnalyzer::PrepareCache`
+
+**Interpretation warning:** names such as `BuildBarks` suggest Bark-related frequency-band processing, but the precise frequency boundaries, filter shapes, scaling, frame size, hop length, channel handling, and data layout have not been recovered. `CalculateFFTDeflection` and `CalculateSkeleton` must not be assigned guessed definitions without disassembly or controlled tests.
+
+## 5. The strongest recovered part: embedded OpenCL correlation kernel
+
+The audio correlation portion of the embedded OpenCL source has the following named routines:
+
+- `FFT_DIF2`
+- `FFT_DIT2`
+- `CrossCorrelate`
+- `MathCorrect`
+- `Correlate`
+- `Results`
+
+The file's embedded GPU code is the best understood part of the Precise path so far.
+
+### 5.1 FFT settings and layout
+
+**[BINARY-OBSERVED]**
+
+- `FFT_LEN = 512`
+- `FFT_POWER = 9`, so (512 = 2^9)
+- Real and imaginary arrays are held in OpenCL local memory.
+- The code uses OpenCL vector `float4` loads/stores to perform groups of four arithmetic values.
+- Forward transformation uses radix-2 DIF (decimation in frequency).
+- Inverse transformation uses radix-2 DIT (decimation in time).
+- The inverse output is scaled by `1 / 512`.
+
+The DIF-forward / DIT-inverse pairing is significant: the forward DIF output is in bit-reversed frequency order, which is compatible with the inverse DIT input ordering. Do not silently replace one transform with another unless the corresponding bit-reversal permutation is handled.
+
+### 5.2 Cross-correlation via convolution
+
+**[BINARY-OBSERVED]**
+
+The filter is reversed before the FFT:
+
+~~~text
+filterRe[i] = filter[filterLen - i - 1]
+~~~
+
+Convolving a signal with a reversed filter produces the sliding dot products needed for cross-correlation.
+
+For filter length (M):
+
+~~~text
+stepLen = 512 - M + 1
+~~~
+
+The original routine:
+
+1. copies/reverses the filter into a 512-element local buffer and zero-fills the rest;
+2. transforms the filter once for that work-group;
+3. loads a signal chunk containing at most `stepLen` values and zero-fills the remaining FFT input;
+4. applies the forward FFT to the signal chunk;
+5. multiplies the complex spectra;
+6. applies the inverse FFT and scales by 1/512;
+7. adds the previous block's (M-1)-sample convolution tail to the new block's prefix;
+8. saves the new tail in `overBuf`;
+9. writes only valid cross-correlation positions.
+
+This is an overlap-add/block-convolution design. The chunk advance is `512 - M + 1`; the tail length is `M - 1`.
+
+For a signal (x), filter (y), and valid start offset (k), the unnormalized correlation is:
+
+~~~text
+dot[k] = sum(i=0..M-1) x[k+i] * y[i]
+~~~
+
+### 5.3 Pearson-style normalization
+
+The embedded `MathCorrect` routine performs this operation for each valid offset:
+
+~~~text
+result[k] =
+    (dot[k] / M - dataMean[k] * filterMean)
+    * dataVar[k]
+    * filterVar
+~~~
+
+**[BINARY-OBSERVED]** The exact multiplication and operand arrangement above are visible in the kernel.
+
+**[INFERENCE]** The method name `CorrelatePearson` and the expression strongly indicate Pearson-normalized cross-correlation. For the expression to equal Pearson correlation, `dataVar` and `filterVar` must be inverse-standard-deviation factors or equivalent normalization multipliers. The producing CPU code has not yet been inspected, so do not claim their exact stored representation as proven.
+
+Important: `MathCorrect` itself does not visibly guard against zero variance. Any zero/near-zero variance handling must be checked in the CPU-side preparatory routines or elsewhere in the call path.
+
+### 5.4 Pair direction and variable usable lengths
+
+The `Correlate` kernel receives:
+
+- data and filter buffers;
+- `blocks`, `dataLen`, and `filterLen`;
+- `useDatas` and `useFilter`;
+- data/filter means and normalization arrays;
+- the result buffer.
+
+The work-group IDs are split into two halves. In the second half, the kernel swaps the roles of data and filter and swaps the associated mean/normalization arrays.
+
+**[INFERENCE — high confidence]** This strongly suggests that pair matching is performed in both directions, not just one-way template matching. Confirm this from the CPU host dispatch before implementing final aggregation.
+
+The kernel computes:
+
+~~~text
+diffLen = dataLen - filterLen + 1
+from = (activeLength - filterLen) / 2
+~~~
+
+The `from` offset is used to select the relevant mean/normalization region. This appears to center-align a shorter usable sequence with a longer prepared sequence, but the semantic meaning of `useDatas`, `useFilter`, and `blocks` must be traced through the host code before this interpretation becomes final.
+
+If the active length is smaller than the allocated `dataLen`, the kernel clears the unused tail of the output after correlation.
+
+### 5.5 The two aggregate values produced by Results
+
+The `Results` kernel clamps every correlation value to [0, 1] before aggregation:
+
+~~~text
+v = clamp(correlation, 0, 1)
+~~~
+
+For each one of the `blocks`:
+
+- it finds the maximum score over all positions and adds that maximum to `sum`;
+- it also accumulates each position's clamped score in `locData[position]`.
+
+At the end it writes a `float2`:
+
+~~~text
+result.x = sum(per_block_maximum) / blocks
+result.y = max_position(sum_over_blocks(score_at_position)) / blocks
+~~~
+
+Equivalent mathematical form:
+
+~~~text
+A = (1 / B) * sum(b=1..B) max_k clamp(C[b,k], 0, 1)
+S = max_k (1 / B) * sum(b=1..B) clamp(C[b,k], 0, 1)
+~~~
+
+where (B) is `blocks`, (C[b,k]) is the normalized correlation for block (b) at offset (k).
+
+Interpretation:
+
+- **A**: average of the best correlation found independently in each block. Each block can choose a different best offset.
+- **S**: best average correlation when all blocks are evaluated at the same offset.
+
+These are exactly the two values created by the visible GPU reduction. **Do not yet call either one the final Similarity Precise percentage.** The CPU-side `CalculatePrecise` path may combine them, compare both directions, weight features, or apply additional rules.
+
+### 5.6 Important distinction: image Precalculate kernels
+
+The same embedded OpenCL source area later contains two `Precalculate` kernels:
+
+- one reads `image2d_t`;
+- one reads packed `uchar4` pixels.
+
+These are image/pixel preprocessing kernels, not proof of the audio fingerprint extraction path. Do not confuse the OpenCL image kernels with the CPU native methods named `Similarity::PrecisePrecalculate` or `Similarity::BuildBarks`.
+
+## 6. Current independent repository implementation
+
+- `src/similarity/audio_correlation.py`: direct CPU Pearson correlation baseline.
+- `src/similarity/fft_correlation.py`: independent 512-point block FFT correlation on CPU; SciPy is optional, NumPy is the fallback.
+- `src/similarity/opencl_audio.py`: direct-parallel OpenCL correlation baseline.
+- `src/similarity/opencl_fft_audio.py`: independent OpenCL 512-point FFT path.
+- `src/similarity/kernels/fft_correlation.cl`: independent OpenCL C kernels.
+- `tests/test_audio_correlation.py` and `tests/test_fft_correlation.py`: deterministic mathematical tests.
+- `docs/reverse-engineering-notes.md`: condensed reverse-engineering notes.
+
+The CPU FFT dot products were independently compared with `numpy.correlate` for template lengths 1, 2, 31, 127, 256, 510, and 512; the observed errors were close to floating-point roundoff in that test environment.
+
+### 6.1 FFT ordering bug to watch
+
+The independent OpenCL implementation uses DIT for both forward and inverse transforms. DIT expects bit-reversed input. The forward kernels load input samples in bit-reversed order. After spectral multiplication, the inverse path must also bit-reverse the frequency-domain array before running inverse DIT.
+
+A previous draft omitted this second permutation. The current kernel must contain `bit_reverse_permute_512(...)` on the inverse path. Keep a regression test or equivalent GPU-vs-CPU check so this cannot silently regress.
+
+The original embedded implementation instead uses DIF forward and DIT inverse, so its frequency ordering does not require this extra intermediate permutation.
+
+### 6.2 Current GPU validation boundary
+
+- OpenCL C 1.2 syntax has been checked with Clang after the bit-reversal correction.
+- Actual execution on an OpenCL GPU has **not** been verified in the current environment because PyOpenCL/OpenCL device access was unavailable.
+- CPU preparation of sliding sums/variances and host-to-device transfers are included in the independent GPU benchmark.
+- The current GPU implementation is a correlation primitive, not an end-to-end Precise fingerprint implementation.
+
+Never report GPU runtime, speedup, or numerical error on real hardware until it has been run on the user's OpenCL device.
+
+## 7. What is not known yet
+
+These are the most important unanswered Precise questions:
+
+1. **Input decoding and canonicalization:** what exact PCM representation enters `LoadSound`? Sample rate conversion? Channel averaging or separate-channel processing? Normalization? Silence trimming?
+2. **`PrecisePrecalculate`:** what arrays are produced, and what are their dimensions and meanings?
+3. **`PreciseBuild`:** how does decoded audio become the final per-file feature data?
+4. **`BuildBarks`:** exact Bark band boundaries, filters, scaling, and aggregation.
+5. **`CalculateFFTDeflection`:** exact spectral representation and deflection calculation.
+6. **`CalculateSkeleton`:** what the skeleton stores and how it is built.
+7. **`CalculateCorrelogram`:** how the block correlation structure is formed and parameterized.
+8. **`CalculatePrecise`:** how the two GPU reduction outputs, both matching directions, and any feature/block weights become one file-pair score.
+9. **`blocks`, `dataLen`, `filterLen`, `useDatas`, `useFilter`:** actual host-side meaning and array layouts.
+10. **Cache serialization:** exact cache schema/versioning and which Precise feature intermediates are persisted.
+
+## 8. Recommended work order for the next AI
+
+Do not spend the next iteration on UI or broad image analysis. Focus only on Precise.
+
+### Phase A — recover the CPU feature builder
+
+1. Use Ghidra/IDA on the PE32+ x64 executable.
+2. Inspect CodeView/PDB metadata. The referenced PDB path is present, but the PDB itself is not part of the upload.
+3. Find cross-references to the strings/methods `PrecisePrecalculate`, `PreciseBuild`, `BuildBarks`, `CalculateFFTDeflection`, `CalculateSkeleton`, and `CalculatePrecise`.
+4. Map the call graph and parameter sizes around `LoadSound`, `InnerPrepareFile`, and `PrepareFile`.
+5. Identify all buffer dimensions and persist those findings in this document with confidence labels.
+
+### Phase B — use the original application as a black-box oracle
+
+Where the user has access to the original app, use its scripting API and compare **Precise only**. Create controlled test inputs:
+
+- same PCM saved into different supported codecs/bitrates;
+- same decoded signal with a gain change;
+- leading/trailing silence and shifted/cropped content;
+- mono/stereo and sample-rate changes;
+- one-minute boundary cases.
+
+For each test, record the files' decoded PCM characteristics, original app's Precise score, current implementation output, and all app/version/decoder details. Change only one variable at a time.
+
+### Phase C — reconstruct the final comparison
+
+1. Recreate the per-file Precise prepared representation first.
+2. Verify the GPU/CPU correlation primitive independently on known arrays.
+3. Recreate both comparison directions and the two Results aggregates.
+4. Only then infer the final score formula from `CalculatePrecise` or black-box experiments.
+5. Validate thresholds using the official `settings.audio.precise` property and result object's separate `precise` field.
+
+### Phase D — GPU optimization
+
+- Preserve a CPU reference with deterministic numerical behavior.
+- Compare GPU against CPU using the same feature vectors, not raw decoded samples alone.
+- Profile realistic lengths and `blocks` counts.
+- Include CPU-side preparation, transfers, allocation, launch, and readback in end-to-end timings.
+- Follow the vendor's own advice: do not select OpenCL when the complete workload is slower than one CPU core.
+
+## 9. Completion criteria for calling Precise “reconstructed”
+
+Do not mark the task complete until all of the following are true:
+
+- the file-to-feature preparation path is documented and implemented;
+- the feature array layout matches observed dimensions/semantics;
+- the block FFT correlation has CPU and GPU parity tests;
+- the two Results aggregates are reproduced;
+- the final file-pair score matches the original app on a varied controlled test set;
+- codec, gain, silence, offset, channel, and duration behavior is characterized;
+- GPU execution has been tested on an actual user device;
+- all remaining differences and unknowns are clearly listed.
+
+**Current status:** the embedded OpenCL correlation mathematics and its two-result reduction are understood from the embedded source. The native Precise feature builder and final score composition are still open work. This is the boundary the next AI must preserve.

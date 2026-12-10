@@ -17,6 +17,31 @@ inline uint reverse_9_bits(uint value)
     return reversed;
 }
 
+inline void bit_reverse_permute_512(
+    __local float *real_part,
+    __local float *imag_part,
+    const uint lane,
+    const uint lane_count)
+{
+    // DIT expects bit-reversed input. The forward path is loaded in that
+    // order by the host kernel; the inverse path must permute the spectrum
+    // after complex multiplication and before the inverse DIT stages.
+    for (uint i = lane; i < FFT_N; i += lane_count)
+    {
+        const uint j = reverse_9_bits(i);
+        if (i < j)
+        {
+            const float real_value = real_part[i];
+            const float imag_value = imag_part[i];
+            real_part[i] = real_part[j];
+            imag_part[i] = imag_part[j];
+            real_part[j] = real_value;
+            imag_part[j] = imag_value;
+        }
+    }
+    barrier(CLK_LOCAL_MEM_FENCE);
+}
+
 inline void fft_512_local(
     __local float *real_part,
     __local float *imag_part,
@@ -24,6 +49,9 @@ inline void fft_512_local(
     const uint lane_count,
     const int inverse)
 {
+    if (inverse)
+        bit_reverse_permute_512(real_part, imag_part, lane, lane_count);
+
     for (uint stage = 2; stage <= FFT_N; stage <<= 1)
     {
         const uint half_stage = stage >> 1;

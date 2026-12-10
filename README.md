@@ -18,6 +18,10 @@ Important scope boundary: this is the correlation primitive, not a full replacem
 
 Install the project with pip in editable mode. For GPU support, install the opencl extra and ensure that an OpenCL runtime/driver is present. For faster CPU FFT reference runs, install the fast-cpu-fft extra. The test extra installs pytest.
 
+## AI handoff — read this first for Precise work
+
+See [AI_HANDOFF_PRECISE.md](docs/AI_HANDOFF_PRECISE.md) before changing the fingerprint or comparison pipeline. It separates executable observations, official product behavior, engineering inferences, unknowns, and the recommended reverse-engineering sequence.
+
 ## Main modules
 
 - src/similarity/audio_correlation.py — direct CPU Pearson correlation.
