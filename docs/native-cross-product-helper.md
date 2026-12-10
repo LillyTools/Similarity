@@ -88,7 +88,7 @@ The repository's src/similarity/native_pearson.py accepts the raw dot_products v
 2. the CPU 512-point block FFT in fft_cross_correlation_sums;
 3. the OpenCL 512-point block FFT through OpenCLFFTAudioMatcher.cross_correlate.
 
-The third method returns raw GPU dot products. Pass those values to correlate_pearson_candidates(data, template, dot_products=gpu_dots) to apply the independently reconstructed Pearson normalization and native [-1.0, 1.25] clamp.
+The third method returns raw GPU dot products. Pass those values to correlate_pearson_candidates(data, template, dot_products=gpu_dots) to apply the independently reconstructed Pearson normalization and native [-1.0, 1.0] clamp.
 
 The CPU and OpenCL implementations are independent recreations of the mathematics. They are not copies of the vendor's native code and are not claimed to be bit-for-bit identical.
 
@@ -105,3 +105,8 @@ The CPU and OpenCL implementations are independent recreations of the mathematic
 The same wrapper `0x140001a40` is called by the per-slot helper `0x1408effd0`, not only by `CorrelatePearson`. In the 12-slot route, `0x140001a10` first calculates size/workspace metadata using the two input lengths, candidate count, and a mode-like argument of 13. Then `0x140001a40` creates the raw sliding dot-product candidates.
 
 The per-slot caller subsequently divides those dot products by the shorter/template length, performs a centered-vector subtraction, applies a per-candidate scale vector and scalar, and clamps to [0,1.25]. The exact meanings of those four center/scale operands are still unknown. See `native-slot-candidate-math.md`.
+
+
+## 7. Bounds clarification
+
+The CorrelatePearson callsite supplies -1.0 and +1.0 to its clamp helper. The 12-slot per-candidate helper separately supplies 0.0 and +1.0. The adjacent float constant 1.25 at 0x140d7b760 is not used by either of those candidate clamps. See native-slot-candidate-math.md and native-correlatepearson-math.md.
