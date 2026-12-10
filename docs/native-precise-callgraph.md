@@ -238,7 +238,36 @@ Helper: `0x1408effd0–0x1408f06df`, called once per descriptor slot by `0x1408f
 
 - The candidate count establishes that this slot helper also produces a sliding/offset-indexed result, just like `CorrelatePearson`.
 - The 12-slot wrapper `0x1408f13c0` then combines the current slot output into a common candidate accumulator and extracts a per-slot summary.
-- The helper's intermediate vector equations and the semantic roles of the passed pointers/scalars are not yet fully reconstructed. Do not rename the dispatched operations as correlation, variance, normalization, or weighting until each target routine is traced.
+- The helper's SIMD operation sequence is now recovered and documented in section 6.3.2. The semantic roles of its four center/scale operands are still unknown; do not rename them as means, variances, or inverse standard deviations until their producer functions are traced.
+
+### 6.3.2 Recovered per-slot candidate SIMD sequence
+
+The per-slot function `0x1408effd0` calls the following dispatch wrappers in order after `0x140001a40` has produced the raw cross-product vector:
+
+| Wrapper | Observed operation |
+|---|---|
+| `0x140001a70` | Multiply candidate vector by float32 reciprocal of template length (`1/M`). |
+| `0x140001aa0` | Multiply a supplied vector by a supplied scalar into a temporary vector. |
+| `0x140001ad0` | Subtract that temporary vector from the current candidate vector. |
+| `0x140001b00` | Elementwise multiply by a second supplied vector. |
+| `0x140001b30` | Multiply the candidate vector by a supplied scalar. |
+| `0x140001b60` | Apply elementwise maximum with `0.0`. |
+| `0x140001b90` | Apply elementwise minimum with `1.25` (`0x140d7b75c`). |
+
+The resulting neutral formula is:
+
+~~~text
+v0[k] = dot[k] * float32(1/M)
+v1[k] = center_vector[k] * center_scalar
+v2[k] = v0[k] - v1[k]
+v3[k] = v2[k] * scale_vector[k]
+v4[k] = v3[k] * scale_scalar
+candidate[k] = min(max(v4[k], 0), 1.25)
+~~~
+
+The sequence is centered-and-scaled and has a Pearson-like shape, but the exact statistical meaning of the center/scale operands has not yet been established. The independent implementation is `src/similarity/precise_slot_candidates.py`; details and confidence boundaries are in `native-slot-candidate-math.md`.
+
+Before the SIMD sequence, the helper calls `0x140001a10` with length/count data and an additional integer value `13`. The visible helper calculates workspace/size metadata. The exact meaning of this mode-like value is unknown; do not assign it an FFT type without more evidence.
 
 ### 6.4 Alternate `+0x20` path: recovered score combination
 
@@ -428,7 +457,7 @@ The latest native disassembly establishes:
 - `PreciseBuild` calls `BuildBarks` and post-processes twelve descriptor slots.
 - `CalculatePrecise` supports two alternate feature-data layouts, distinguished by object pointers at offsets `+0x28` and `+0x20`.
 - The `+0x28` path uses a 23-part `CorrelatePearson` helper. Each call constructs shifted-alignment vectors, applies a division/sanitizing/clamping pipeline, and writes outputs through buffers; a recovered final formula then combines helper scalar A and mean B.
-- The `+0x20` path invokes `PrecisePrecalculate`, uses two 12-slot directional helper passes, and has a recovered scalar formula in terms of S1/S2 and M1/M2; the feature semantics of those intermediate values remain unknown.
+- The `+0x20` path invokes `PrecisePrecalculate`, uses two 12-slot directional helper passes, and has a recovered scalar formula in terms of S1/S2 and M1/M2. The per-slot candidate operation sequence is now known; its center/scale operand semantics remain unknown.
 - The generic `0x140001fe0` call is a CPU/SIMD-dispatched arithmetic mean, not an unknown final scorer.
 
-**Status:** the native call graph and part of the final arithmetic are recovered. The exact feature semantics, the scalar A / 23 returned segment meanings, the mathematical operations inside `0x140001c80` / `0x140001cb0`, and the per-offset equation inside `CorrelatePearson` remain open. This is not yet a complete end-to-end Precise implementation.
+**Status:** the native call graph and part of the final arithmetic are recovered. The exact feature semantics, the scalar A / 23 partition meanings, the semantic identities of the 12 center/scale operands, and the full PCM-to-feature path remain open. This is not yet a complete end-to-end Precise implementation.

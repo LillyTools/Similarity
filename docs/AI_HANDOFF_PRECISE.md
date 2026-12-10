@@ -286,28 +286,26 @@ These are image/pixel preprocessing kernels, not proof of the audio fingerprint 
 
 ## 5A. Latest native-disassembly findings (2026-12-10)
 
-Read native-precise-callgraph.md for native function ranges and control flow, native-precise-aggregation.md for the add/max aggregation, native-correlatepearson-math.md for the Pearson equation, and native-cross-product-helper.md for the native cross-product dispatch.
+Read native-precise-callgraph.md for the native call graph, native-precise-aggregation.md for the add/max reducers, native-correlatepearson-math.md for the Pearson equation, native-cross-product-helper.md for cross-products, and native-slot-candidate-math.md for the newly recovered 12-slot candidate stage.
 
 Confirmed:
 
 - CalculateSkeleton computes bucketed population standard deviation: sqrt(max(0, mean(x*x)-mean(x)^2)), with at most 661,500 source floats and at least 100 output elements.
 - PreciseBuild calls BuildBarks and post-processes 12 descriptor slots. Their semantic labels remain unknown.
-- CorrelatePearson requires N>=M and emits N-M+1 candidate scores using the recovered scaled Pearson equation. NaN/Infinity becomes zero; output is clamped to [-1.0,1.25].
+- CorrelatePearson requires N>=M and emits N-M+1 candidates using the scaled Pearson equation. NaN/Infinity becomes zero; output is clamped to [-1.0,1.25].
 - The 23-part and bidirectional 12-slot add/max score reducers are implemented in precise_aggregation.py.
-- Cross-product helper 0x140001a40 dispatches to six CPU-specific targets.
-- Dispatch target index 5 (0x14000dae0) contains an AVX-512 direct FMA candidate generator (0x140059e00) and a separate power-of-two transform/complex-multiply route. The transform route creates/configures a descriptor, copies/zeroes work buffers, invokes two transform-object method entries, and uses 0x14005b280 for interleaved complex multiplication. This is strong evidence of an FFT-style frequency-domain correlation path.
-- Target 0x14000dae0 uses a size metric compared with 383, plus a separate mode field. Do not describe 383 as a universal template-length cutoff. The meanings of the extra parameter and mode field are not known.
-- The other five dispatch target bodies are not yet fully mapped; do not generalize the AVX-512 target's internal structure to all six.
-- native_pearson.py accepts raw CPU FFT or GPU FFT dot products. opencl_fft_audio.py now exposes cross_correlate() for raw GPU candidates, which can feed the same Pearson normalization.
+- The 12-slot helper 0x1408effd0 now has a recovered operator sequence: dot candidate multiplied by float32 1/M; subtract a supplied vector times a supplied scalar; multiply by a second supplied vector; multiply by another scalar; clamp to [0,1.25]. The four supplied center/scale operands are kept neutral because their statistical meanings remain unproven.
+- Helper 0x140001a10 performs length/count-based workspace sizing before the per-slot cross-product stage; the extra mode-like value 13 is not yet understood.
+- Cross-product helper 0x140001a40 dispatches to six CPU-specific targets. Target index 5 contains a direct AVX-512 FMA route and a separate power-of-two transform/complex-multiply route.
+- opencl_fft_audio.py exposes cross_correlate() to provide raw GPU dot products to native_pearson.py; actual GPU execution is still unverified.
 
-Unresolved:
+Still unresolved:
 
-- Exact math inside native 0x1408effd0 per-slot candidate transform.
-- Complete internal algorithms and dispatch conditions for cross-product targets 0-4.
-- Exact scale/transform convention and scratch-buffer semantics in target 5's transform route.
-- Semantic meaning of the 12 descriptors and 23 partitions.
-- PCM decode/canonicalization and full feature generation through LoadSound, BuildBarks, CalculateFFTDeflection, and PreciseBuild.
-- End-to-end score parity against the original application's Precise scripting API.
+- Semantic identities and producer functions of the 12-slot center/scale operands.
+- Exact candidate-generation implementation for the other cross-product dispatch targets.
+- Full PCM decoding/canonicalization and feature generation through LoadSound, BuildBarks, CalculateFFTDeflection, and PreciseBuild.
+- Semantic names of the twelve descriptors and 23 partitions.
+- End-to-end score parity against the original application's Precise API.
 
 Do not label the 12 descriptors as Bark bands or the 23 partitions as time windows without evidence. Do not infer Content/Precise identities from object offsets alone.
 
