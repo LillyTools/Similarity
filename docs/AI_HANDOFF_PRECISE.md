@@ -286,16 +286,19 @@ These are image/pixel preprocessing kernels, not proof of the audio fingerprint 
 
 ## 5A. Latest native-disassembly findings (2026-12-10)
 
-A separate, address-specific report has now been added: [native-precise-callgraph.md](native-precise-callgraph.md). Read it for the VA ranges, call flow, 12 descriptor slots, 23-part comparison loop, and the formula recovered for CalculateSkeleton.
+Read [native-precise-callgraph.md](native-precise-callgraph.md) for address-specific function ranges, call flow, loop behavior, and recovered scalar arithmetic.
 
-Important new findings:
-- The `+0x28` data-pointer branch in `CAudioComparer::CalculatePrecise` explicitly prepares 12 descriptor slots, then calls `Similarity::PrecisePrecalculate`.
-- The next helper partitions each prepared array into 23 segments and calls `Similarity::CorrelatePearson` once per corresponding segment.
-- `CalculateSkeleton` computes a per-bucket population standard deviation, using no more than 661,500 source float elements and ensuring at least 100 output elements.
-- `PreciseBuild` invokes `BuildBarks` and post-processes 12 descriptor slots.
-- The final scalar aggregation remains unresolved because an indirect, CPU-feature-dispatched function must be identified.
+New verified details:
 
-These counts are confirmed loop/descriptor counts. Do not label the 12 slots “Bark bands” or the 23 segments “time windows” until more evidence establishes those semantics.
+- `CalculateSkeleton` computes a bucketed population standard deviation: `sqrt(max(0, mean(x*x) - mean(x)^2))`. It caps input processing at 661,500 floats and ensures the output has at least 100 elements.
+- `PreciseBuild` calls `BuildBarks` and performs 12 descriptor-slot post-processing passes. The 12 slots' semantic labels are not yet known.
+- `CalculatePrecise` has two alternate feature-data layouts:
+  - When both object pointers at `+0x28` exist, the path calls helper `0x1409059a0`, which performs 23 corresponding `CorrelatePearson` comparisons. It produces a scalar A and a vector whose 23 values are averaged to B. The caller's score expression is `clamp(((max(A,0)/B)*max(A,0))^2, 0, 1)`, with a small positive-denominator guard.
+  - When the `+0x28` layout is unavailable but both `+0x20` pointers exist, the alternate branch calls `PrecisePrecalculate`, then helper `0x1408f13c0` twice. That helper iterates 12 slots and applies a 1/12 average. The caller performs two more means over 12-value arrays and combines them; the complete semantic formula remains unresolved.
+- **Correction to an earlier draft:** `PrecisePrecalculate` is called on the `+0x20` branch, not the `+0x28` / 23-part branch.
+- The generic helper at `0x140001fe0` is a CPU/SIMD-dispatched arithmetic-mean routine. It is not an unknown scorer.
+
+The exact meanings of the 12 descriptor slots, 23 partitions, scalar A, and the two feature-pointer layouts remain unknown. Do not label either layout as Content or Precise based only on the offsets.
 
 ## 6. Current independent repository implementation
 

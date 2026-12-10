@@ -131,107 +131,157 @@ Function: `0x1408fd980–0x1408fe305`.
 
 The next analysis should resolve its helper callees and trace where the 12 resulting arrays are consumed.
 
-## 6. CalculatePrecise — new comparison path identified
+## 6. CalculatePrecise — two alternate feature-data layouts
 
 Function: `0x140906970–0x1409073c2`.
 
-A particularly useful branch is selected when both compared audio objects have a non-null pointer at object offset `+0x28`.
+The entry point first tests whether **both** compared objects contain a non-null pointer at offset `+0x28`. If either pointer is absent, it branches to a separate path that tests offset `+0x20`.
 
-**Observed flow in that branch:**
+These are two alternate data-layout paths inside the same `CAudioComparer::CalculatePrecise` method. The native code proves the branch conditions and calls described below; it does **not** yet prove that one path is Content and the other is Precise. Earlier versions of this report incorrectly assigned `PrecisePrecalculate` to the `+0x28` branch. That was wrong and is corrected here.
 
-1. The function initializes multiple temporary vector descriptors. The descriptors are 24 bytes each, consistent with a three-pointer vector-like layout.
-2. It copies/normalizes access to the two file feature arrays using the vector-copy helper at `0x140905fd0`.
-3. It checks both feature-array lengths against a global required-size value at `0x140dd8028`.
-4. It loops exactly 12 times, advancing descriptor pointers by `0x18` = 24 bytes. Each iteration calls helper routines to prepare the corresponding feature slot.
-5. It then calls `Similarity::PrecisePrecalculate` at `0x1408f16a0`.
-6. If that succeeds, it calls helper `0x1409059a0`, which partitions the prepared arrays into 23 parts and calls `Similarity::CorrelatePearson` once for each part.
-
-**Strong interpretation:** the object `+0x28` branch is the newer Precise representation path, because it directly invokes the routine named PrecisePrecalculate from the method named CalculatePrecise. This is much stronger evidence than assigning a meaning to a flag bit in per-file preparation.
-
-### The 23-way partition
-
-Helper: `0x1409059a0–0x140905cba`.
+### 6.1 `+0x28` feature-pointer path: 23-part correlation
 
 **Observed:**
 
-- It derives the element count of each input vector.
-- The input lengths are divided by 23 using a compiler-generated reciprocal-multiply integer-division sequence.
-- A loop counter is initialized to `0x17` = 23.
-- Each loop iteration advances the two source pointers by their respective per-part lengths and calls `CorrelatePearson` at `0x1408fa480`.
-- The helper stores/collects the per-part outputs in temporary vectors.
+1. Both `+0x28` pointers must be non-null.
+2. The method copies/prepares each vector through helper `0x140905fd0`.
+3. It checks vector lengths and chooses the longer/shorter vector roles before comparison.
+4. It calls helper `0x1409059a0` at `0x140906ba8`.
+5. The helper divides each input vector length into 23 partitions. Its loop counter is initialized to `0x17` (23) and it calls `Similarity::CorrelatePearson` at `0x1408fa480` once per partition.
+6. After the helper returns, `CalculatePrecise` calls `0x140001fe0` with count 23 to reduce a returned 23-element float vector into one scalar.
 
-**Interpretation:** the prepared comparison representation is split into 23 corresponding segments/subsequences, compared independently, then collected for a later aggregation stage.
+Do not call the 23 partitions Bark bands or temporal frames yet. Their semantic dimension remains unknown.
 
-**Unknown:** the 23 segments must not be called 23 Bark bands without further evidence. They may be temporal slices, feature groups, or another fixed partition of the prepared arrays.
+### 6.2 23-part path: recovered score combination
 
-### CorrelatePearson
+The wrapper reached through `0x140001fe0` is no longer an unknown arithmetic operation.
 
-Function: `0x1408fa480–0x1408fbadc`.
+**Observed in the disassembly:**
+
+- `0x140001fe0` reads a global CPU-feature selector at `0x140dcf008` and jumps through a function table beginning at `0x140dcf9d8`.
+- The selected wrapper calls an ISA-specific reduction routine. One visible wrapper at `0x140019180` calls `0x140060de0`; that helper calls `0x14005be40`, converts the element count to double, divides the accumulated sum by that count, converts back to float, and returns it.
+- The selected wrapper writes the result to the caller-provided output pointer and returns a status code.
+- Other entries use corresponding wrappers/reduction implementations, selected according to the process' CPU-feature index. Thus this is a CPU/SIMD-dispatched arithmetic-mean operation, not an unknown final scoring routine.
+
+Let:
+
+- `A` = scalar written by helper `0x1409059a0` into the local output slot at `[rbp+0x710]`. Its semantic meaning is not yet identified.
+- `B` = arithmetic mean of the 23 floats in the vector returned by `0x1409059a0`, written to `[rbp+0x718]`.
+
+The visible scalar instructions then implement:
+
+```text
+A_pos = max(A, 0)
+
+if B > epsilon:
+    score = ((A_pos / B) * A_pos) ** 2
+else:
+    score = 0
+
+score = clamp(score, 0, 1)
+```
+
+Equivalent form when `B > epsilon`:
+
+```text
+score = clamp(A_pos ** 4 / B ** 2, 0, 1)
+```
+
+This formula is directly supported by the instruction sequence: clamp A to non-negative, divide by B if B exceeds the small guard constant, multiply by A again, square the product, then clamp the result to [0,1].
+
+**Important unresolved point:** the exact semantic definition of A and the meaning of each of the 23 returned floats still require inspection of helper `0x1409059a0` and `CorrelatePearson` in more detail. The formula is known in terms of these intermediate values; the full acoustic meaning of the inputs is not.
+
+### 6.3 `+0x20` alternate feature-pointer path: PrecisePrecalculate
+
+When either `+0x28` pointer is null, control reaches `0x140906ce7`. It then checks whether both objects have non-null pointers at offset `+0x20`.
 
 **Observed:**
 
-- It receives two data pointers plus lengths/offset parameters.
-- It allocates temporary float arrays.
-- Its body computes sliding/offset-indexed differences and running sum updates across four adjacent positions per inner iteration.
-- It calls a runtime-dispatched helper near the end of the routine, and performs validity/error handling.
+1. This path initializes six temporary vector descriptors in the stack frame (at offsets `0x000`, `0x120`, `0x240`, `0x360`, `0x480`, and `0x5a0` relative to the local frame base). These are temporary containers, not proof of six feature bands.
+2. It checks both `+0x20` feature-vector lengths against global size value `0x140dd8028`.
+3. It loops 12 times, advancing descriptor pointers by `0x18` (24 bytes), and calls per-slot preparation helper `0x1408f06e0`.
+4. It calls `Similarity::PrecisePrecalculate` at `0x1408f16a0` from call site `0x140906eab`.
+5. On success it calls helper `0x1408f13c0` twice, once for each direction/order of the prepared feature data.
+6. Each `0x1408f13c0` call iterates 12 descriptor slots. It calls per-slot helper `0x1408effd0`, accumulates slot outputs using CPU-dispatched vector routines, and multiplies its accumulated first output by the constant at `0x140d7b6d0`, which is approximately `1/12`.
+7. The caller also invokes `0x140001fe0` twice with count 12 on two 12-element vectors.
 
-**Interpretation:** this is the native Pearson-oriented correlation primitive used for each of the 23 prepared segments. It is distinct from the OpenCL FFT kernel, which is the GPU-accelerated block correlation stage. The exact scalar return semantics and final score interpretation are not yet proven.
+**Interpretation:** this path performs a two-direction, 12-slot feature comparison, with each `0x1408f13c0` call producing an average over twelve slot-level outputs. This interpretation is supported by the two calls and 1/12 multiplier, but the semantic names/definitions of the slots remain unknown.
 
-## 7. CalculatePrecise final score is not fully solved
+**Unknown:** the complete scalar formula for this alternate path is not yet safely reconstructed. It adds intermediate results, combines them with further sums/means, applies a 0.5 factor, and clamps the result to [0,1], but the variables' exact semantic mapping and all guard behavior still need to be traced through helper `0x1408f13c0` and its callee `0x1408effd0`.
 
-After the 23-part helper returns, `CalculatePrecise` invokes an indirect runtime dispatch helper at `0x140001fe0`. This address does not contain one fixed arithmetic implementation; it selects a function through a global CPU-feature dispatch table.
+Do not label this path Content, nor assume it is the only Precise path. The method name `CalculatePrecise` covers both data layouts.
 
-The visible surrounding code selects/clamps intermediate scalar values and performs conditional division, multiplication, and clamping. Without resolving the runtime-selected target and tracking the exact meaning of the two scalar inputs, it would be unsafe to state a definitive final formula.
+## 7. CPU-dispatched arithmetic reduction helper
 
-There is also a fallback branch when the `+0x28` feature pointer is absent but `+0x20` pointers exist. It initializes a separate six-descriptor scratch set and calls another helper in both directions. **Do not automatically label this branch Content** until its caller flags or result semantics establish that.
+The generic call at `0x140001fe0` is a dispatch stub:
+
+```text
+selector = *(int*)0x140dcf008
+target = dispatch_table[selector]   // table at 0x140dcf9d8
+jump target
+```
+
+The selected wrapper validates source and destination pointers and requires a positive element count. It calls the matching SIMD reduction routine, divides the returned sum by the element count, stores one float to the output pointer, and returns a status code.
+
+The disassembly shows multiple wrapper implementations (e.g. `0x140019180`, `0x1400191e0`, `0x140019240`, and following entries) that call corresponding ISA-specific helpers. The selector is initialized from CPU feature detection elsewhere in the executable.
+
+**Conclusion:** when this helper is passed 23 or 12 in `CalculatePrecise`, it computes the arithmetic mean of that many float values. It should not be described as an unknown score function.
 
 ## 8. Updated call/data-flow overview
 
 ```text
 InnerPrepareFile
-  ├─ LoadSound variant A
+  ├─ LoadSound variant A (helper receives numeric option 22050)
   ├─ CalculateCorrelogram
   ├─ CalculateFFTDeflection
   ├─ CalculateSkeleton
   ├─ [conditional] PreciseBuild
   │     └─ BuildBarks
-  │          └─ 12 feature-slot post-processing passes
-  └─ another LoadSound variant B on a separate branch
+  │          └─ 12 descriptor-slot post-processing passes
+  └─ LoadSound variant B (helper receives numeric option 16000) on a separate branch
 
 CalculatePrecise
-  ├─ if both objects have +0x28 feature pointers:
-  │    ├─ copy/prepare both per-file feature arrays
-  │    ├─ prepare 12 descriptor slots
-  │    ├─ PrecisePrecalculate (12 slots)
+  ├─ if both objects contain +0x28 feature pointers:
+  │    ├─ copy/prepare both vectors
   │    ├─ helper 0x1409059a0
-  │    │    └─ 23 × CorrelatePearson
-  │    └─ runtime-dispatched scalar aggregation (not yet resolved)
-  └─ else if both objects have +0x20 pointers:
-       └─ separate six-descriptor fallback path (semantics not yet assigned)
+  │    │    └─ 23 × CorrelatePearson, one per corresponding partition
+  │    ├─ CPU-dispatched arithmetic mean of the 23 returned floats
+  │    └─ score = clamp((max(A,0)^2 / B)^2, 0, 1), with B guard
+  │
+  └─ else, if both objects contain +0x20 feature pointers:
+       ├─ prepare 12 descriptor slots
+       ├─ PrecisePrecalculate
+       ├─ helper 0x1408f13c0 twice (two directions)
+       │    └─ 12 per-slot operations and 1/12 averaging
+       ├─ two additional 12-value means
+       └─ scalar combination (partial formula understood; exact mapping remains open)
 ```
 
-This is a high-level map of observed branches. It is not a claim that every call occurs for every audio file or every comparison configuration.
+The two LoadSound options shown above are literal numeric arguments observed at the call sites; they may be sample-rate or resampling configuration values, but their exact meaning remains unproven.
 
 ## 9. What should the next AI do next?
 
 Prioritize work in this order:
 
-1. Resolve the runtime-dispatch target used by `0x140001fe0` for the current CPU and identify what it does to the two scalar aggregates.
-2. Trace the 23-part `CorrelatePearson` inputs and outputs to determine whether the 23 partitions represent time, feature channels, or a fixed-size descriptor.
-3. Analyze helper callees used by `CalculateFFTDeflection`, particularly `0x1408f06e0`, `0x1408f2f40`, `0x1408f3130`, and helpers used in the 12-slot loop.
-4. Recover exact Bark filter boundaries and coefficients used by BuildBarks.
-5. Confirm the decoder options passed through the two LoadSound variants; do not assume the numeric 22,050 and 16,000 arguments definitively indicate output sample rates until the callee is understood.
-6. Map the cache layout associated with the +0x28 Precise feature pointer.
-7. Only then implement complete independent Precise fingerprint creation and final score calculation.
+1. Trace helper `0x1409059a0`'s returned scalar A and 23-element vector, then identify the semantic meaning of every returned value.
+2. Inspect `Similarity::CorrelatePearson` to determine how its score is derived and what it returns per segment.
+3. Trace `0x1408f13c0` and `0x1408effd0` to finish the alternate `+0x20` branch's scalar aggregation.
+4. Identify whether the `+0x28` and `+0x20` representations map to different format/cache versions, algorithm generations, or preparation modes. Do not label them without evidence.
+5. Analyze helper callees used by `CalculateFFTDeflection`, particularly `0x1408f06e0`, `0x1408f2f40`, `0x1408f3130`, and helpers used in the 12-slot loop.
+6. Recover exact Bark filter boundaries and coefficients used by `BuildBarks`.
+7. Confirm the decoder options passed through the two LoadSound variants; do not assume the numeric 22,050 and 16,000 arguments definitively indicate output sample rates until the callee is understood.
+8. Map the cache layout associated with the `+0x28` and `+0x20` feature pointers.
+9. Only then implement complete independent Precise fingerprint creation and final score calculation.
 
 ## 10. Current conclusion
 
-The new native disassembly establishes substantially more than a name list:
+The latest native disassembly establishes:
 
-- Skeleton is a bucketed local-standard-deviation representation, with a source cap of 661,500 samples and output length at least 100.
-- PreciseBuild calls BuildBarks and performs twelve descriptor-slot post-processing passes.
-- The object `+0x28` path in CalculatePrecise explicitly prepares twelve slots, calls PrecisePrecalculate, then runs a 23-part comparison helper.
-- That helper calls CorrelatePearson 23 times, once per corresponding partition.
-- The final scalar formula and the exact meaning of the 12 and 23 dimensions remain unresolved.
+- `CalculateSkeleton` computes per-bucket population standard deviation, using no more than 661,500 source float elements and ensuring at least 100 output elements.
+- `PreciseBuild` calls `BuildBarks` and post-processes twelve descriptor slots.
+- `CalculatePrecise` supports two alternate feature-data layouts, distinguished by object pointers at offsets `+0x28` and `+0x20`.
+- The `+0x28` path uses a 23-part `CorrelatePearson` helper and a recovered final formula in terms of the helper scalar A and mean B.
+- The `+0x20` path invokes `PrecisePrecalculate`, uses two 12-slot directional helper passes, and has a partially recovered scalar combination.
+- The generic `0x140001fe0` call is a CPU/SIMD-dispatched arithmetic mean, not an unknown final scorer.
 
-**Status:** the Precise native preparation and comparison call graph is now partially mapped. This is still not a complete reconstruction of the fingerprint or final score.
+**Status:** the native call graph and part of the final arithmetic are recovered. The exact feature semantics, the scalar A / 23 returned segment meanings, and the alternate `+0x20` score mapping remain open. This is not yet a complete end-to-end Precise implementation.
