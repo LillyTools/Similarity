@@ -286,19 +286,21 @@ These are image/pixel preprocessing kernels, not proof of the audio fingerprint 
 
 ## 5A. Latest native-disassembly findings (2026-12-10)
 
-Read [native-precise-callgraph.md](native-precise-callgraph.md) for address-specific function ranges, call flow, loop behavior, and recovered scalar arithmetic.
+Read [native-precise-callgraph.md](native-precise-callgraph.md) for address-specific function ranges, call flow, recovered score equations, and the current `CorrelatePearson` analysis.
 
-New verified details:
+New findings:
 
 - `CalculateSkeleton` computes a bucketed population standard deviation: `sqrt(max(0, mean(x*x) - mean(x)^2))`. It caps input processing at 661,500 floats and ensures the output has at least 100 elements.
-- `PreciseBuild` calls `BuildBarks` and performs 12 descriptor-slot post-processing passes. The 12 slots' semantic labels are not yet known.
+- `PreciseBuild` calls `BuildBarks` and performs 12 descriptor-slot post-processing passes. The slots' semantic labels are not yet known.
 - `CalculatePrecise` has two alternate feature-data layouts:
-  - When both object pointers at `+0x28` exist, the path calls helper `0x1409059a0`, which performs 23 corresponding `CorrelatePearson` comparisons. It produces a scalar A and a vector whose 23 values are averaged to B. The caller's score expression is `clamp(((max(A,0)/B)*max(A,0))^2, 0, 1)`, with a small positive-denominator guard.
-  - When the `+0x28` layout is unavailable but both `+0x20` pointers exist, the alternate branch calls `PrecisePrecalculate`, then helper `0x1408f13c0` twice. That helper iterates 12 slots and applies a 1/12 average. The caller performs two more means over 12-value arrays and combines them; the complete semantic formula remains unresolved.
-- **Correction to an earlier draft:** `PrecisePrecalculate` is called on the `+0x20` branch, not the `+0x28` / 23-part branch.
-- The generic helper at `0x140001fe0` is a CPU/SIMD-dispatched arithmetic-mean routine. It is not an unknown scorer.
+  - When both object pointers at `+0x28` exist, helper `0x1409059a0` performs 23 corresponding `CorrelatePearson` operations. It produces scalar A plus a vector whose 23 values are averaged to B. The caller's score expression is `clamp(((max(A,0)/B)*max(A,0))^2, 0, 1)`, with a small positive-denominator guard.
+  - When both `+0x20` pointers exist, the alternate branch calls `PrecisePrecalculate`, then helper `0x1408f13c0` twice. That helper loops 12 feature slots per direction and produces averaged outputs. The caller's numeric formula is `clamp(0.5 * max(S1+S2,0)^2 / (M1+M2), 0, 1)` when the denominator exceeds `1e-6`.
+- **Correction to earlier drafts:** `PrecisePrecalculate` is called on the `+0x20` branch, not the `+0x28` / 23-part branch.
+- The generic helper at `0x140001fe0` is a CPU/SIMD-dispatched arithmetic-mean routine.
+- `CorrelatePearson` requires non-null input/output pointers and `N >= M`, then creates `N-M+1` shifted candidates. Its inner loop processes neighboring offsets in groups of four. The output path includes dispatched element-wise floating-point division, IEEE-754 exceptional-value classification/sanitizing, and a dispatched clamp to `[-1.0, 1.25]`. It returns status via AL and writes numeric outputs through vectors; it is not a single coefficient returned in XMM0.
+- The exact shifted-alignment equation, division input semantics, exceptional fallback, and meanings of A / the 23 returned part values remain unresolved.
 
-The exact meanings of the 12 descriptor slots, 23 partitions, scalar A, and the two feature-pointer layouts remain unknown. Do not label either layout as Content or Precise based only on the offsets. The `+0x20` branch's numeric formula has since been recovered as `clamp(0.5 * max(S1+S2,0)^2 / (M1+M2), 0, 1)` when `M1+M2 > 1e-6`; see the native call-graph report for definitions and unresolved feature semantics.
+Do not label the 12 slots as Bark bands or the 23 segments as temporal frames without further proof. Do not assume the `+0x20` and `+0x28` layouts map to Content/Precise merely from their offsets.
 
 ## 6. Current independent repository implementation
 

@@ -247,7 +247,43 @@ This formula is grounded in the scalar instruction sequence: add the two directi
 
 Do not label this path Content, nor assume it is the only Precise path. The method name `CalculatePrecise` covers both data layouts.
 
-Do not label this path Content, nor assume it is the only Precise path. The method name `CalculatePrecise` covers both data layouts.
+### 6.5 `CorrelatePearson`: sliding candidates, quotient normalization, and value sanitizing
+
+Function: `0x1408fa480–0x1408fbadc`.
+
+The method name contains “Pearson”, but the native function does not simply return one ordinary Pearson coefficient. It builds intermediate arrays for a set of shifted alignments, applies a division stage, sanitizes floating-point values, clamps the range, and returns a success/status byte while its numeric outputs are written through caller-provided buffers.
+
+**Observed input validation and dimensions:**
+
+- The first data pointer (RCX), second data pointer (R8), and an additional required pointer passed on the stack must be non-null.
+- The first length (EDX) must be greater than or equal to the second length (R9D).
+- Let `N = EDX` and `M = R9D`. The function computes `diffLen = N - M` and `candidateCount = diffLen + 1`.
+- It allocates scratch float vectors sized from `N`, `candidateCount`, and `candidateCount + 1`.
+- The main arithmetic loop processes four neighboring float positions per inner iteration. It uses shifted source pointers and rolling scalar accumulators to populate temporary vectors.
+
+**Important interpretation boundary:** the loop clearly creates offset-dependent data, but the exact equation for every temporary vector has not yet been fully reduced to a high-level formula. It should currently be described as a sliding/shifted alignment calculation, not as a proven classic Pearson coefficient.
+
+**Observed post-processing stages:**
+
+1. At `0x1408fb814`, the function calls dispatch stub `0x140001f80` with two float-vector pointers and size-related arguments. The dispatch uses the CPU-feature selector at `0x140dcf008` and table at `0x140dcf958`. The selected implementation contains wide-vector floating-point division (`vdivps`) and explicit handling for zero denominators and non-finite division results. The exact relationship/order of the two arrays is still being checked; do not assign a named statistical meaning to the quotient yet.
+2. It then scans the produced vector and calls `0x140a00cc4` for each value. That wrapper passes the float to `0x1409fcdc4`, which classifies the IEEE-754 value: normal/zero values are non-positive return classes, while infinity and NaN return positive classes. When the class is positive, the caller replaces that vector element with a fallback 32-bit value held in a register. The fallback's semantic meaning is not established.
+3. At `0x1408fb878`, the function calls dispatch stub `0x140001fb0`, whose CPU-feature table begins at `0x140dcf998`. Its selected SIMD implementation performs a lower/upper bound substitution over the float vector. The call site supplies:
+   - lower bound = `-1.0`;
+   - lower replacement = `-1.0`;
+   - upper bound = `1.25`;
+   - upper replacement = `1.25`.
+   
+   Thus finite vector values outside that interval are replaced by the corresponding endpoint. The upper endpoint is 1.25, not 1.0; do not silently change it to a conventional correlation range.
+4. The function frees its temporary vectors and returns success/failure through AL. It does not return the final file-pair similarity scalar directly.
+
+**What this establishes:** `CorrelatePearson` is a multi-stage shifted-alignment and normalization primitive used by the 23-part branch. Its name and the surrounding pipeline suggest a Pearson-oriented operation, but the exact feature normalization, per-offset score equation, fallback value, and final scalar aggregation still need deeper data-flow tracing.
+
+**Next call sites to inspect:**
+
+- `0x140001f80` dispatch → vector division / safe zero and non-finite handling.
+- `0x140001fb0` dispatch → bounded substitution; implementation targets include `0x140aacb40`, `0x140ab37f0`, `0x140aba690`, `0x140ac1080`, `0x140ac7ae0`, and `0x140acecc0`.
+- `0x140a00cc4` → IEEE-754 classification wrapper.
+- Earlier in the function, the helper calls at `0x140001ad0`, `0x140001b60`, `0x140001bc0`, `0x140001bf0`, `0x140001c20`, and `0x140001fb0` should be mapped to their underlying vector operations before implementing the exact score.
 
 ## 7. CPU-dispatched arithmetic reduction helper
 
@@ -318,8 +354,8 @@ The latest native disassembly establishes:
 - `CalculateSkeleton` computes per-bucket population standard deviation, using no more than 661,500 source float elements and ensuring at least 100 output elements.
 - `PreciseBuild` calls `BuildBarks` and post-processes twelve descriptor slots.
 - `CalculatePrecise` supports two alternate feature-data layouts, distinguished by object pointers at offsets `+0x28` and `+0x20`.
-- The `+0x28` path uses a 23-part `CorrelatePearson` helper and a recovered final formula in terms of the helper scalar A and mean B.
+- The `+0x28` path uses a 23-part `CorrelatePearson` helper. Each call constructs shifted-alignment vectors, applies a division/sanitizing/clamping pipeline, and writes outputs through buffers; a recovered final formula then combines helper scalar A and mean B.
 - The `+0x20` path invokes `PrecisePrecalculate`, uses two 12-slot directional helper passes, and has a recovered scalar formula in terms of S1/S2 and M1/M2; the feature semantics of those intermediate values remain unknown.
 - The generic `0x140001fe0` call is a CPU/SIMD-dispatched arithmetic mean, not an unknown final scorer.
 
-**Status:** the native call graph and part of the final arithmetic are recovered. The exact feature semantics, the scalar A / 23 returned segment meanings, and the alternate `+0x20` score mapping remain open. This is not yet a complete end-to-end Precise implementation.
+**Status:** the native call graph and part of the final arithmetic are recovered. The exact feature semantics, the scalar A / 23 returned segment meanings, and the per-offset equation inside `CorrelatePearson` remain open. This is not yet a complete end-to-end Precise implementation.
