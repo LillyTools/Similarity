@@ -133,3 +133,9 @@ The implementations contain scalar/SSE/AVX-style code and size/alignment-specifi
 Follow-up disassembly corrected the candidate limits: CorrelatePearson is clamped to [-1.0,1.0], using -1.0 at 0x140d7b80c and +1.0 at 0x140d7b75c. The 12-slot per-candidate path is clamped to [0.0,1.0], also using 0x140d7b75c. The adjacent 1.25 constant at 0x140d7b760 is not used by those candidate clamp callsites.
 
 Helper 0x1408f06e0 produces rolling first and second moments, divides both by a fixed window length M, forms mean-square minus mean-squared, floors the result at 1e-6, takes square root, then computes 1.0/std. The outputs are strongly consistent with rolling mean and inverse-standard-deviation vectors. The same window length M is used as the normalization divisor; in the current executable, M=300 is supplied from global 0x140dd8028. An independent reference is provided in src/similarity/precise_window_stats.py.
+
+## Complete 12-slot per-offset Pearson equation
+
+For M=300, the 12-slot wrapper selects a centered M-sample window from the reference stream at floor((reference_length-M)/2). It uses the reference mean/inverse-standard-deviation at that index and rolling search-side means/inverse-standard-deviations for every search position. The per-slot result is clamp((dot/M - mean_search*mean_reference)*inverse_std_search*inverse_std_reference,0,1). This is positive-only Pearson correlation. The reverse direction is computed separately and may have a different candidate count.
+
+The independent implementation is native_slot_pearson_candidates() in src/similarity/precise_slot_candidates.py. It supports injected raw dot_products so CPU/OpenCL FFT output can be reused. The twelve descriptor identities and exact mapping to BuildBarks bands are still unknown.

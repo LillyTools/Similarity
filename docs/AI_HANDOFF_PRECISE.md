@@ -421,3 +421,19 @@ Do not mark the task complete until all of the following are true:
 Additional disassembly of 0x1408f06e0, called by PrecisePrecalculate once per descriptor, shows rolling raw and squared sums, both divided by a common window length M. It then calculates mean-square minus mean-squared, floors at 1e-6, takes square root, and calculates 1.0/std. This produces arrays strongly consistent with rolling window means and inverse standard deviations.
 
 `src/similarity/precise_window_stats.py` independently implements that sequence and requires the normalization divisor explicitly. Do not assume it is M or M/2 until the caller's argument is fully traced.
+
+
+## 5C. Recovered 12-slot per-offset Pearson candidate stage (2026-12-10)
+
+The 12-slot operand producers are now traced far enough to identify the full per-offset formula:
+
+- M is 300 in this executable, read from global 0x140dd8028.
+- For each descriptor, the search-side rolling statistics helper 0x1408f06e0 returns mean_x[k] and inverse_std_x[k] for every valid search window.
+- The reference-side window starts at floor((reference_length-M)/2). The scalar mean_y and inverse_std_y are selected from the reference rolling-statistics arrays at that centered index.
+- Raw dot[k] values come from 0x140001a40.
+- candidate[k] = clamp((dot[k]/M - mean_x[k]*mean_y) * inverse_std_x[k] * inverse_std_y, 0, 1).
+- This is Pearson correlation with negative values discarded. This 12-slot clamp [0,1] is distinct from the 23-part CPU CorrelatePearson clamp [-1,1].
+- The reverse direction swaps search/reference roles and is evaluated separately. Its candidate count can differ from the forward count; the two candidate vectors are reduced independently to scalar metrics before the bidirectional score formula.
+- src/similarity/precise_slot_candidates.py exposes native_slot_pearson_candidates(search_features, reference_features, window_length=300, dot_products=None). The optional dot_products argument accepts raw CPU/OpenCL FFT results.
+
+The semantic identities and BuildBarks-band mapping of the twelve descriptors remain unproven. Do not label the descriptors as Bark bands simply from the matching count.

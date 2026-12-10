@@ -239,7 +239,7 @@ Helper: `0x1408effd0–0x1408f06df`, called once per descriptor slot by `0x1408f
 
 - The candidate count establishes that this slot helper also produces a sliding/offset-indexed result, just like `CorrelatePearson`.
 - The 12-slot wrapper `0x1408f13c0` then combines the current slot output into a common candidate accumulator and extracts a per-slot summary.
-- The helper's SIMD operation sequence is now recovered and documented in section 6.3.2. The vector-side center/scale operands are produced by `0x1408f06e0`: rolling mean and rolling inverse-standard-deviation arrays. The scalar pair is selected from the counterpart prepared-statistics arrays at centered index `floor((other_length - 300)/2)`. Descriptor labels remain unknown.
+- The helper's SIMD operation sequence and operand mapping are recovered: the vector operands are rolling search-side mean and inverse-standard-deviation arrays from `0x1408f06e0`; the scalar operands are the reference-side mean and inverse standard deviation at centered index `floor((reference_length - 300)/2)`. The resulting candidates are positive Pearson coefficients clamped to `[0,1]`. Descriptor labels remain unknown.
 
 ### 6.3.2 Recovered per-slot candidate SIMD sequence
 
@@ -479,3 +479,25 @@ The latest native disassembly establishes:
 - The generic `0x140001fe0` call is a CPU/SIMD-dispatched arithmetic mean, not an unknown final scorer.
 
 **Status:** the native call graph and part of the final arithmetic are recovered. The exact feature semantics, the scalar A / 23 partition meanings, the precise identity of the 12 descriptors, and the full PCM-to-feature path remain open. This is not yet a complete end-to-end Precise implementation.
+
+
+### 6.3.4 Confirmed complete per-slot Pearson equation
+
+For a search stream X and reference stream Y, with M=300 in this executable:
+
+~~~text
+c = floor((len(Y)-M)/2)
+y = Y[c:c+M]
+
+mean_x[k] = mean(X[k:k+M])
+invstd_x[k] = 1 / sqrt(max(mean((X[k:k+M])^2) - mean_x[k]^2, 1e-6))
+mean_y = mean(y)
+invstd_y = 1 / sqrt(max(mean(y^2) - mean_y^2, 1e-6))
+
+candidate[k] = clamp((dot(X[k:k+M], y)/M - mean_x[k]*mean_y)
+                     * invstd_x[k] * invstd_y, 0, 1)
+~~~
+
+The operation sequence and data flow establish a Pearson coefficient for every valid search offset, retaining only non-negative values. The reference-side scalar statistics come from the same centered reference window. The reverse direction is run separately with the source roles exchanged, and may therefore produce a different candidate-vector length. Each direction is reduced to scalar slot metrics before the final bidirectional score.
+
+The independent high-level implementation is `native_slot_pearson_candidates()` in `src/similarity/precise_slot_candidates.py`. It accepts optional raw dot products for CPU/GPU FFT integration.

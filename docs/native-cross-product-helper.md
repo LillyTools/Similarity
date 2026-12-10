@@ -104,7 +104,7 @@ The CPU and OpenCL implementations are independent recreations of the mathematic
 
 The same wrapper `0x140001a40` is called by the per-slot helper `0x1408effd0`, not only by `CorrelatePearson`. In the 12-slot route, `0x140001a10` first calculates size/workspace metadata using the two input lengths, candidate count, and a mode-like argument of 13. Then `0x140001a40` creates the raw sliding dot-product candidates.
 
-The per-slot caller subsequently divides those dot products by the shorter/template length, performs a centered-vector subtraction, applies a per-candidate scale vector and scalar, and clamps to [0,1.25]. The exact meanings of those four center/scale operands are still unknown. See `native-slot-candidate-math.md`.
+The per-slot caller divides those dot products by M=300, subtracts the rolling search mean multiplied by the centered reference mean, multiplies by the rolling search inverse standard deviation and the centered reference inverse standard deviation, then clamps to [0,1]. This is the positive Pearson coefficient for each search offset. See `native-slot-candidate-math.md` and `native-slot-statistics.md`.
 
 
 ## 7. Bounds clarification
