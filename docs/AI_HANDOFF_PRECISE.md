@@ -306,7 +306,7 @@ The original embedded implementation instead uses DIF forward and DIT inverse, s
 
 ### 6.2 Current GPU validation boundary
 
-- OpenCL C 1.2 syntax has been checked with Clang after the bit-reversal correction.
+- The corrected FFT helper/kernel structure passed a Clang OpenCL C 1.2 syntax check. The exact committed source still requires compilation by the target device's OpenCL driver, and the GPU path has not been executed on hardware.
 - Actual execution on an OpenCL GPU has **not** been verified in the current environment because PyOpenCL/OpenCL device access was unavailable.
 - CPU preparation of sliding sums/variances and host-to-device transfers are included in the independent GPU benchmark.
 - The current GPU implementation is a correlation primitive, not an end-to-end Precise fingerprint implementation.
