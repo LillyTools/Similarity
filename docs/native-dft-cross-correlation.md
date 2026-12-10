@@ -56,26 +56,51 @@ This sign pattern is the frequency-domain cross-correlation product. It is not t
 
 ## 3. Internal mode and size-selection behavior
 
-The target reads the low byte of an option field as an internal mode. The observed branch structure is:
+The target reads the low byte of an option field as an internal mode. These numeric values are internal call parameters, not confirmed UI options.
 
 | Mode byte | Observed route |
 |---:|---|
-| 0 | Automatic: direct path when the derived metric is <=383; transform path when it is >383 |
+| 0 | Automatic route |
 | 1 | Direct AVX-512 candidate path |
-| 2 | Transform path |
-| 3 | Separate tiled/chunked transform path |
+| 2 | Full transform |
+| 3 | Tiled/chunked transform |
 
-The mode values are internal call parameters, not confirmed UI options.
+### Automatic mode 0
 
-For mode 0, the metric is calculated using the smaller input length, the larger input length, and an extra caller-supplied integer:
+Both CorrelatePearson and the 12-slot candidate helper pass candidate_count=N-M+1 as an additional integer argument. The metric is:
 
 ~~~text
-metric = trunc(min(N,M) * extra_parameter / max(N,M))
+candidate_count = N - M + 1
+metric = trunc(min(N,M) * candidate_count / max(N,M))
 ~~~
 
-The branch compares this result with 0x17f (383). The extra parameter's semantic meaning is not yet recovered, so this must not be simplified to a generic threshold on template length.
+The target compares metric with 0x17f (383). Values <=383 select direct AVX-512; larger values select DFT.
 
-The planner uses N+M-1 as the full linear-correlation size. It also compares the input-length ratio and can choose a tiled mode, where a shorter transform is reused over chunks of the longer input. Exact tile offsets, padding, and output-tail rules are still under investigation.
+After selecting DFT, it compares the longer input to three times the shorter input:
+
+- If max(N,M) < 3*min(N,M), select full mode 2 with T=nextPowerOfTwo(N+M-1).
+- If max(N,M) >= 3*min(N,M), select tiled mode 3 with T=nextPowerOfTwo(2*min(N,M)).
+
+The tiled path transforms the shorter/template input once, then processes chunks of the longer input. Exact native chunk advance and output-tail rules remain under investigation.
+
+### Explicit modes
+
+Modes 1, 2, and 3 force direct, full DFT, and tiled DFT respectively. These values are not confirmed user-facing setting names.
+
+## 3A. Transform-plan scaling fields
+
+The descriptor setup helper at 0x140004720 receives exponent e and calculates T=1<<e. The constant at 0x140bd50a8 is double 1.0.
+
+| Selector passed to 0x140004720 | Observed plan-field write |
+|---:|---|
+| 1 | 1/T to object offset +0x168 |
+| 2 | 1/T to object offset +0x170 |
+| 4 | 1/sqrt(T) to both +0x168 and +0x170 |
+| 8 | This helper bypasses these scaling writes |
+
+Selector 4 calls 0x14003aee0, whose IPP implementation executes VSQRTSD for ordinary finite values before the reciprocal is formed.
+
+Both full and tiled cross-correlation callsites pass selector 2, so the native correlation paths set +0x170 to 1/T. The actual backend reads of +0x168 and +0x170 are not fully traced, so do not assign definitive forward/inverse semantic names to the two fields.
 
 ## 4. Independent full-transform reference added to this repository
 
@@ -94,17 +119,22 @@ The result can be supplied to `correlate_pearson_candidates(data, template, dot_
 - Native target 0x14000dae0 has a dynamic-size CPU DFT path plus a direct AVX-512 path.
 - The separately embedded OpenCL kernel uses a fixed 512-point FFT with overlap-add/block processing.
 - The repository's OpenCLFFTAudioMatcher uses an independently implemented 512-point GPU FFT block path.
-- The repository's new full-transform CPU function uses one zero-padded transform with a power-of-two size >=N+M-1.
+- The repository CPU implementations include a full zero-padded transform and a tiled overlap-save transform.
 
 These backends compute the same raw sliding cross-products in principle but do not share the native buffer strategy or exact floating-point order. Actual GPU execution and end-to-end parity against the original application remain unverified.
 
 ## 6. Remaining unknowns
 
-- Exact internal FFT implementation and its normalization/scaling details.
+- Exact internal DFT backend and complete interpretation of plan fields +0x168/+0x170.
 - Exact DFT buffer padding and correlation output offset for every mode.
-- Exact chunk overlap/advance parameters and edge handling in mode 3.
+- Exact native tiled chunk advance, overlap, and output-tail handling in mode 3.
 - Higher-level semantic label of the mode byte in the application.
 - Whether the other five CPU dispatch targets use the same DFT route.
 - Numerical parity of the native DFT output versus NumPy/SciPy and the independent OpenCL backend.
 
 Do not claim that the target uses a named third-party FFT library unless its backend identity is recovered.
+
+
+## 8. Independent target-5-inspired planner
+
+The repository provides `plan_native_target5_cross_correlation()`, `adaptive_cross_correlation_sums()`, and `correlate_pearson_candidates_auto()`. The planner uses the recovered metric and route choices, but the selected direct/full/tiled CPU implementations are independently written. Its tiled implementation uses conventional overlap-save with a T-M+1 output advance, not the native's yet-unresolved chunk schedule.
