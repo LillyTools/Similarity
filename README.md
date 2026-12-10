@@ -20,6 +20,8 @@ Install the project with pip in editable mode. For GPU support, install the open
 
 ## AI handoff — read this first for Precise work
 
+Also see [native-precise-callgraph.md](docs/native-precise-callgraph.md) for address-specific native function ranges, call graph, and findings recovered from disassembly.
+
 See [AI_HANDOFF_PRECISE.md](docs/AI_HANDOFF_PRECISE.md) before changing the fingerprint or comparison pipeline. It separates executable observations, official product behavior, engineering inferences, unknowns, and the recommended reverse-engineering sequence.
 
 ## Main modules

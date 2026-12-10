@@ -284,6 +284,19 @@ The same embedded OpenCL source area later contains two `Precalculate` kernels:
 
 These are image/pixel preprocessing kernels, not proof of the audio fingerprint extraction path. Do not confuse the OpenCL image kernels with the CPU native methods named `Similarity::PrecisePrecalculate` or `Similarity::BuildBarks`.
 
+## 5A. Latest native-disassembly findings (2026-12-10)
+
+A separate, address-specific report has now been added: [native-precise-callgraph.md](native-precise-callgraph.md). Read it for the VA ranges, call flow, 12 descriptor slots, 23-part comparison loop, and the formula recovered for CalculateSkeleton.
+
+Important new findings:
+- The `+0x28` data-pointer branch in `CAudioComparer::CalculatePrecise` explicitly prepares 12 descriptor slots, then calls `Similarity::PrecisePrecalculate`.
+- The next helper partitions each prepared array into 23 segments and calls `Similarity::CorrelatePearson` once per corresponding segment.
+- `CalculateSkeleton` computes a per-bucket population standard deviation, using no more than 661,500 source float elements and ensuring at least 100 output elements.
+- `PreciseBuild` invokes `BuildBarks` and post-processes 12 descriptor slots.
+- The final scalar aggregation remains unresolved because an indirect, CPU-feature-dispatched function must be identified.
+
+These counts are confirmed loop/descriptor counts. Do not label the 12 slots “Bark bands” or the 23 segments “time windows” until more evidence establishes those semantics.
+
 ## 6. Current independent repository implementation
 
 - `src/similarity/audio_correlation.py`: direct CPU Pearson correlation baseline.
