@@ -13,7 +13,7 @@ This repository is not the original application's source code, is not affiliated
 - Independent implementations and tests for the recovered 23-part and bidirectional 12-slot Precise aggregation stages.
 - Binary analysis notes separating observed facts, public documentation, inferences, and unresolved details.
 
-Important scope boundary: the per-offset Pearson equation and the 23-part / 12-slot aggregation have independent implementations. This is not yet a full replacement for Similarity's acoustic fingerprints: PCM-to-feature extraction, exact dot-product internals, the semantic labels of the 12 descriptors and PCM-to-feature extraction, and end-to-end score parity remain under investigation. Similarity's Content and Precise methods are distinct; the current implementation focuses on the 512-point FFT correlation primitive associated with the OpenCL/Precise path.
+Important scope boundary: the per-offset Pearson equation and the 23-part / 12-slot aggregation have independent implementations. This is not yet a full replacement for Similarity's acoustic fingerprints: PCM-to-feature extraction, exact dot-product internals, the exact descriptor-to-band mapping, per-band statistic semantics, and cache-generation path, and end-to-end score parity remain under investigation. Similarity's Content and Precise methods are distinct; the current implementation focuses on the 512-point FFT correlation primitive associated with the OpenCL/Precise path.
 
 ## Install
 
@@ -35,6 +35,7 @@ See [AI_HANDOFF_PRECISE.md](docs/AI_HANDOFF_PRECISE.md) before changing the fing
 - src/similarity/precise_aggregation.py — recovered Precise 23-part / 12-slot reducers.
 - src/similarity/precise_slot_candidates.py — recovered 12-slot per-candidate SIMD operation sequence.
 - src/similarity/precise_window_stats.py — rolling mean-like and inverse-standard-deviation-like statistics.
+- src/similarity/buildbarks_bands.py — recovered BuildBarks frequency edges and 2048-bin partition.
 - src/similarity/kernels/fft_correlation.cl — independent OpenCL C kernels.
 - docs/reverse-engineering-notes.md — binary and algorithm analysis.
 - docs/native-correlatepearson-math.md — recovered CorrelatePearson formula and evidence.

@@ -7,6 +7,7 @@ from .native_pearson import correlate_pearson_candidates
 from .precise_aggregation import precise_12_slot_bidirectional_score, precise_23_part_score
 from .precise_slot_candidates import compose_precise_slot_candidates
 from .precise_window_stats import SlidingFeatureStatistics, prepare_sliding_feature_statistics
+from .buildbarks_bands import BuildBarksBand, BUILD_BARKS_BANDS, buildbarks_bands, buildbarks_frequency_to_bin
 
 __all__ = [
     "MatchResult",
@@ -21,4 +22,8 @@ __all__ = [
     "compose_precise_slot_candidates",
     "SlidingFeatureStatistics",
     "prepare_sliding_feature_statistics",
+    "BuildBarksBand",
+    "BUILD_BARKS_BANDS",
+    "buildbarks_bands",
+    "buildbarks_frequency_to_bin",
 ]

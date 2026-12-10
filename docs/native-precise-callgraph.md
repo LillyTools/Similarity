@@ -99,25 +99,26 @@ This is the population standard deviation of the samples in each bucket.
 
 **Observed:**
 
-- It rejects/does not proceed with an input shorter than 4,096 float elements.
-- It processes input in 4,096-element units through helper calls.
-- It calls `BuildBarks` directly at `0x1408f19c5`.
-- After BuildBarks succeeds, it iterates 12 descriptors, each 24 bytes apart.
-- Each descriptor receives additional scalar/vector processing through helper calls at `0x140001d10`, `0x140001d40`, and `0x140001d70`.
-- It uses a temporary descriptor with element-size/descriptor values of 24 bytes.
+- It rejects/does not proceed with an input shorter than 4096 float elements.
+- It processes the input in 4096-float cache windows with a 2048-float hop. For each window it performs a cache lookup; on success it appends 2048 floats from the cached block, beginning four bytes into that block.
+- It calls `BuildBarks` directly at `0x1408f19c5` after collecting the cached block contributions.
+- After BuildBarks succeeds, it iterates twelve descriptors, each 24 bytes apart, and invokes per-slot helpers `0x140001d10`, `0x140001d40`, and `0x140001d70`.
 
-**Interpretation:** the 12 descriptors are twelve feature-array slots. Their exact semantic labels and whether each corresponds to a particular Bark range are not yet recovered.
+**Interpretation boundary:** the cached 4096-float window/hop structure is visible, but the process that originally generated those cache entries is not yet resolved. Do not claim that this function itself performs the FFT for each window.
 
 ### BuildBarks — `0x1408f2740–0x1408f2cfa`
 
 **Observed:**
 
-- It checks for at least `0x4000` = 16,384 float elements.
-- It invokes a helper on four 2,048-element portions, with source pointers advanced in 2,048-float increments.
-- It has a loop counter of 12 for output slots.
-- It allocates/uses temporary vectors and scalar arrays during the processing.
+- It requires at least 16384 input float elements.
+- It initializes a working vector with zero and adds four successive 2048-float source blocks elementwise through `0x140001c80`.
+- It loads twelve upper frequency edges from `.rdata` and iterates them to create twelve frequency intervals.
+- For edge frequency `f`, the code calculates `floor(f*2048/11025)` using integer reciprocal-multiply arithmetic. The final 11025 Hz edge maps to bin 2048.
+- The exact frequency and bin tables are documented in [native-bark-bands.md](native-bark-bands.md).
+- Each frequency interval is used as a slice for helper `0x140001a40`, followed by centered/scaled scalar processing with per-band statistic arrays.
+- Helper `0x1408f3130` processes the same twelve ranges and invokes dispatched helper `0x140001e30` on each band slice. When the returned scalar exceeds `1e-6`, it applies `sqrt(n/(n-1))/statistic`.
 
-**Interpretation:** the method name indicates Bark-related construction, and the 12 output slots likely represent multiple frequency/feature channels. The actual Bark filter boundaries, weighting, and transform equation are still unknown. Do not hard-code guessed band edges.
+**Interpretation:** the twelve table values are frequency-band upper edges for BuildBarks. Their boundaries and bin conversion are confirmed. The output of `0x140001e30` is used as a per-band statistic/scale value, but its exact named statistical meaning has not yet been proven. PreciseBuild also contains twelve output descriptors; a one-to-one data mapping is strongly suggested but still requires pointer-field tracing.
 
 ## 5. CalculateFFTDeflection
 
