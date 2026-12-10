@@ -302,6 +302,8 @@ New findings:
 - The 23-part wrapper divides both vector lengths by 23, calls `CorrelatePearson` on corresponding slices, combines each output vector into a shared candidate accumulator, and creates one per-slice scalar summary. The final helper's precise math is still unknown; therefore A is only defined by its data flow and 0.034375 multiplier, not by a guessed statistic.
 - The exact shifted-candidate equation, division operands' semantic meaning, exceptional fallback, `0x140001c80` combine operation, `0x140001cb0` reduction, and meanings of A / the 23 per-slice summaries remain unresolved.
 
+- In the alternate `+0x20` branch, each of the 12 descriptors is processed by `0x1408effd0`. This slot helper computes `candidateCount = lengthA - lengthB + 1`, builds a shifted candidate vector through several SIMD-dispatched vector operations, and writes output vectors/status. Its internal equation is not yet resolved. `0x1408f13c0` then combines the slot outputs and averages over 12 slots.
+
 Do not label the 12 slots as Bark bands or the 23 segments as temporal frames without further proof. Do not assume the `+0x20` and `+0x28` layouts map to Content/Precise merely from their offsets.
 
 ## 6. Current independent repository implementation

@@ -213,6 +213,24 @@ When either `+0x28` pointer is null, control reaches `0x140906ce7`. It then chec
 - After processing the 12 slots, `0x1408f13c0` reduces an accumulated vector and multiplies by the constant at `0x140d7b6d0` (approximately `1/12`). It therefore produces a 12-slot average as one of its outputs.
 - The caller invokes `0x1408f13c0` twice with the descriptor sets reversed, producing two directional scalar outputs and two 12-element result vectors.
 
+### 6.3.1 Per-slot helper `0x1408effd0`
+
+Helper: `0x1408effd0–0x1408f06df`, called once per descriptor slot by `0x1408f13c0`.
+
+**Observed:**
+
+- It receives a primary data pointer and two positive length parameters. It also requires additional pointer arguments passed on the stack.
+- It calculates `candidateCount = lengthA - lengthB + 1` and allocates a scratch float vector sized for those shifted positions.
+- Several CPU-feature-dispatched vector helper calls construct and transform the intermediate arrays. The visible calls include `0x140001a10`, `0x140001a40`, `0x140001a70`, `0x140001aa0`, `0x140001ad0`, `0x140001b00`, and `0x140001b30`.
+- It initializes additional scratch vectors through helpers `0x140001b60` and `0x140001b90`; the call sites pass scalar zero and the constant at `0x140d7b75c` (1.25) respectively.
+- On success it returns a status byte and leaves numeric data in its output vectors. Several failure branches log internal error codes and return false.
+
+**Interpretation boundary:**
+
+- The candidate count establishes that this slot helper also produces a sliding/offset-indexed result, just like `CorrelatePearson`.
+- The 12-slot wrapper `0x1408f13c0` then combines the current slot output into a common candidate accumulator and extracts a per-slot summary.
+- The helper's intermediate vector equations and the semantic roles of the passed pointers/scalars are not yet fully reconstructed. Do not rename the dispatched operations as correlation, variance, normalization, or weighting until each target routine is traced.
+
 ### 6.4 Alternate `+0x20` path: recovered score combination
 
 The caller then invokes the arithmetic-mean dispatcher `0x140001fe0` twice with count 12, once for each returned 12-element vector.
