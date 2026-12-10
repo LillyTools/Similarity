@@ -65,23 +65,26 @@ This is `A * conjugate(B)`, not ordinary `A * B`. The packed DC/Nyquist endpoint
 
 ### 3.3 Direct-versus-transform selection
 
-The target reads a mode byte from the low byte of a caller-supplied option field. Mode values and the default heuristic route are visible in the branch structure. In mode 0, it computes an integer metric in r9d. Caller analysis now resolves the previously unknown extra parameter: both CorrelatePearson and the 12-slot candidate helper pass `candidate_count = N-M+1` as this argument. The native formula is:
+The target reads a mode byte from the low byte of a caller-supplied option field. Both native callsites pass candidate_count=N-M+1 as the extra integer. The automatic metric is:
 
 ~~~text
 candidate_count = N - M + 1
 metric = trunc(min(N,M) * candidate_count / max(N,M))
 ~~~
 
-It compares this metric with 0x17f (383). The observed low-byte mode branches are:
+It compares metric with 0x17f (383):
 
-- mode 0: automatic path; metric <= 383 selects the direct AVX-512 routine, while metric > 383 selects the transform route;
-- mode 1: direct SIMD path;
-- mode 2: transform path;
-- mode 3: a separate tiled/chunked transform path.
+- mode 0: automatic; metric <=383 selects direct AVX-512, metric >383 selects DFT;
+- mode 1: direct SIMD;
+- mode 2: full transform;
+- mode 3: tiled/chunked transform.
 
-These are internal option values observed in this build, not user-facing setting names. The automatic route is not a plain `min(length) > 383` rule: it uses both the candidate count and the ratio of shorter to longer input lengths.
+When automatic mode has selected DFT, the target compares max(N,M) with 3*min(N,M):
 
-The transform planner uses the full linear-correlation extent `N+M-1`, compares the longer and shorter lengths, and calculates power-of-two transform/workspace sizes. A strongly unbalanced case takes a tiled route with repeated transforms and chunk copies. The exact tile step, padding offsets, and boundary overlap policy are still being traced.
+- max < 3*min: full mode 2, T=nextPowerOfTwo(N+M-1);
+- max >= 3*min: tiled mode 3, T=nextPowerOfTwo(2*min(N,M)).
+
+The tiled path transforms the shorter/template input once and reuses it while processing chunks of the longer input. Exact native chunk step, overlap and output-tail rules remain under investigation. The mode numbers are internal call parameters, not confirmed UI setting values.
 
 ## 4. What is established across the six targets
 
@@ -121,3 +124,17 @@ The per-slot caller divides those dot products by M=300, subtracts the rolling s
 ## 7. Bounds clarification
 
 The CorrelatePearson callsite supplies -1.0 and +1.0 to its clamp helper. The 12-slot per-candidate helper separately supplies 0.0 and +1.0. The adjacent float constant 1.25 at 0x140d7b760 is not used by either of those candidate clamps. See native-slot-candidate-math.md and native-correlatepearson-math.md.
+
+## 8. Transform plan scaling fields
+
+The plan setup helper 0x140004720 calculates T=1<<exponent. Its selector writes:
+
+| Selector | Plan field |
+|---:|---|
+| 1 | 1/T at +0x168 |
+| 2 | 1/T at +0x170 |
+| 4 | 1/sqrt(T) at both +0x168 and +0x170 |
+| 8 | no scale assignment in this helper |
+
+Selector 4 invokes 0x14003aee0, which reaches an IPP square-root routine. Both full and tiled cross-correlation paths pass selector 2, setting +0x170 to 1/T. The backend's exact interpretation of each field is not fully traced.
+
