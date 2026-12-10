@@ -51,10 +51,10 @@ Function range: `0x1408f2740–0x1408f2cfa`.
 - It initializes a working vector with zero through `0x1408f3270`.
 - A four-iteration loop calls `0x140001c80` with length `0x800` = 2048 float elements. The source pointer advances by `0x2000` bytes = 2048 floats each iteration. This accumulates four successive 2048-float blocks elementwise into the working buffer.
 - The routine uses the twelve frequency-edge constants to calculate each band's starting bin and length.
-- For each band it calls `0x140001a40` on the corresponding slice and performs a centered/scaled scalar calculation using per-band statistic/scale arrays.
+- For each band it calls `0x140001a40` on the corresponding slice, divides the cross-product by that band's bin count, subtracts the product of the two band means, then multiplies by the two per-band scale values. This creates one centered/scaled scalar per band.
 - Helper `0x1408f3130` walks the same twelve edge values, calls the dispatched band-statistic helper `0x140001e30` on each band slice, and when the returned statistic exceeds `1e-6`, applies the factor `sqrt(n/(n-1)) / statistic`.
 
-The exact mathematical meaning and initialization of every per-band statistic/scale array is not fully reconstructed yet. In particular, do not name the result of `0x140001e30` as a specific statistical estimator until its selected IPP target has been inspected. The observed correction factor does show that the statistic is adjusted by `sqrt(n/(n-1))` and inverted.
+The call to `0x140001e30` passes the band-slice pointer, band length, two output pointers, and an extra integer mode/hint value of 1. Its selected target is reached through an IPP dispatch wrapper. This argument pattern is consistent with a combined mean/standard-deviation routine. The second output is then replaced by `sqrt(n/(n-1))/value`, making it an adjusted inverse-spread value. The exact IPP symbol and precise convention used for its standard deviation output are not confirmed because no symbol names are available.
 
 ## 4. Relationship to PreciseBuild
 
@@ -66,6 +66,6 @@ This confirms that both stages have a twelve-item structure and that `BuildBarks
 
 ## 5. Independent implementation
 
-`src/similarity/buildbarks_bands.py` contains the independently authored frequency-edge table, integer conversion, and twelve half-open bin intervals. `tests/test_buildbarks_bands.py` checks the exact edge values, bin boundaries, interval widths, and coverage.
+`src/similarity/buildbarks_bands.py` contains the independently authored frequency-edge table, integer conversion, twelve half-open bin intervals, and `correlate_buildbarks_bands()` for the observed per-band centered/scaled dot-product calculation. `tests/test_buildbarks_bands.py` checks the exact edge values, bin boundaries, interval widths, coverage, and representative centered/scaled per-band calculations.
 
 This module intentionally contains no copied vendor source and does not pretend to recreate the upstream spectrum builder or the complete BuildBarks statistic pipeline.

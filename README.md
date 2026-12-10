@@ -35,12 +35,13 @@ See [AI_HANDOFF_PRECISE.md](docs/AI_HANDOFF_PRECISE.md) before changing the fing
 - src/similarity/precise_aggregation.py — recovered Precise 23-part / 12-slot reducers.
 - src/similarity/precise_slot_candidates.py — recovered 12-slot per-candidate SIMD operation sequence.
 - src/similarity/precise_window_stats.py — rolling mean-like and inverse-standard-deviation-like statistics.
-- src/similarity/buildbarks_bands.py — recovered BuildBarks frequency edges and 2048-bin partition.
+- src/similarity/buildbarks_bands.py — recovered BuildBarks frequency edges, 2048-bin partition, and per-band centered/scaled calculation.
 - src/similarity/kernels/fft_correlation.cl — independent OpenCL C kernels.
 - docs/reverse-engineering-notes.md — binary and algorithm analysis.
 - docs/native-correlatepearson-math.md — recovered CorrelatePearson formula and evidence.
 - docs/native-cross-product-helper.md — CPU-dispatched native dot-product helper analysis.
 - docs/native-slot-candidate-math.md — recovered 12-slot candidate operations and unresolved operand meanings.
+- docs/native-bark-bands.md — BuildBarks frequency edges, bin ranges, and per-band calculation.
 - docs/native-bark-bands.md — confirmed BuildBarks frequency-edge constants and 2048-bin ranges.
 
 ## GPU validation
