@@ -77,3 +77,23 @@ def correlate_pearson_candidates(data: np.ndarray, template: np.ndarray, *, dot_
     scores[~np.isfinite(scores)] = 0.0
     np.clip(scores, -1.0, 1.0, out=scores)
     return scores.astype(np.float32)
+
+
+
+def correlate_pearson_candidates_auto(
+    data: np.ndarray,
+    template: np.ndarray,
+    *,
+    mode: int = 0,
+) -> tuple[np.ndarray, object]:
+    """Select a direct/full/tiled dot-product route, then apply native Pearson.
+
+    The route planner mirrors the observed policy of native dispatch target 5,
+    but the selected dot-product implementations are independent NumPy/SciPy
+    implementations. Inputs must already be prepared feature arrays.
+    """
+    from .fft_correlation import adaptive_cross_correlation_sums
+
+    dots, plan = adaptive_cross_correlation_sums(data, template, mode=mode)
+    scores = correlate_pearson_candidates(data, template, dot_products=dots)
+    return scores, plan
