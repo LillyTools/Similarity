@@ -29,8 +29,7 @@ def test_matches_direct_pearson_formula_for_random_inputs():
 
 def test_negative_polarity_returns_minus_one():
     template = np.array([1, 3, 2, 7, 4, 9], dtype=np.float32)
-    scores = correlate_pearson_candidates(-template, template)
-    assert scores[0] == pytest.approx(-1.0, abs=2e-6)
+    assert correlate_pearson_candidates(-template, template)[0] == pytest.approx(-1.0, abs=2e-6)
 
 
 def test_constant_template_is_sanitized_to_zero():

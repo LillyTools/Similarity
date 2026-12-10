@@ -36,6 +36,7 @@ See [AI_HANDOFF_PRECISE.md](docs/AI_HANDOFF_PRECISE.md) before changing the fing
 - src/similarity/kernels/fft_correlation.cl — independent OpenCL C kernels.
 - docs/reverse-engineering-notes.md — binary and algorithm analysis.
 - docs/native-correlatepearson-math.md — recovered CorrelatePearson formula and evidence.
+- docs/native-cross-product-helper.md — CPU-dispatched native dot-product helper analysis.
 
 ## GPU validation
 

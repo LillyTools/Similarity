@@ -286,33 +286,27 @@ These are image/pixel preprocessing kernels, not proof of the audio fingerprint 
 
 ## 5A. Latest native-disassembly findings (2026-12-10)
 
-Read native-precise-callgraph.md for address-specific function ranges, native-precise-aggregation.md for the SIMD add/max aggregation, and native-correlatepearson-math.md for the recovered per-offset equation.
+Read native-precise-callgraph.md for native function ranges and control flow, native-precise-aggregation.md for the add/max aggregation, native-correlatepearson-math.md for the Pearson equation, and native-cross-product-helper.md for the CPU-dispatched dot-product helper.
 
-Confirmed native behavior:
+Confirmed:
 
-- CalculateSkeleton computes bucketed population standard deviation: sqrt(max(0, mean(x*x) - mean(x)^2)). It processes at most 661,500 source floats and ensures at least 100 output elements.
-- PreciseBuild calls BuildBarks and post-processes 12 descriptor slots. The exact semantic labels of those descriptors remain unknown.
-- CorrelatePearson requires N >= M and emits N-M+1 candidate scores. For every candidate it computes (M*dot - sumX*sumY) divided by sqrt(max(M*sumX2-sumX^2,0))*sqrt(max(M*sumY2-sumY^2,0)). This is the scaled Pearson equation.
-- NaN/Infinity candidates are replaced by zero. The native clamp is [-1.0, 1.25], not [-1.0, 1.0].
-- The 23-part branch adds candidate vectors elementwise, takes per-part maxima, then calculates A=max(sum_p(C[p,k]))/23 and B=mean_p(max_k(C[p,k])). Its final score is clamp(((max(A,0)/B)*max(A,0))^2,0,1) for B>1e-6.
-- The alternate bidirectional 12-slot branch calculates S1/S2 as the maximum of the elementwise accumulated candidate vectors divided by 12 and M1/M2 as means of per-slot maxima. The final score is clamp(0.5*max(S1+S2,0)^2/(M1+M2),0,1) for denominator >1e-6.
-- 0x140001c80 is elementwise float addition, 0x140001cb0 is maximum reduction, and 0x140001fe0 is arithmetic mean.
+- CalculateSkeleton computes bucketed population standard deviation: sqrt(max(0, mean(x*x)-mean(x)^2)), with at most 661,500 source floats and at least 100 output elements.
+- PreciseBuild calls BuildBarks and post-processes 12 descriptor slots. Their semantic identities remain unknown.
+- CorrelatePearson requires N>=M and emits N-M+1 sliding candidates using the scaled Pearson formula: (M*dot-sumX*sumY)/(sqrt(max(M*sumX2-sumX^2,0))*sqrt(max(M*sumY2-sumY^2,0))).
+- Native Pearson post-processing replaces NaN/Infinity with zero and clamps to [-1.0,1.25].
+- The dot[k] cross-product candidates come from wrapper 0x140001a40, which dispatches to six CPU-specific targets through the function table at 0x140dcf258. Its exact optimized algorithm is still under analysis.
+- The 23-part add/max and bidirectional 12-slot aggregations are independently implemented in src/similarity/precise_aggregation.py.
+- src/similarity/native_pearson.py implements the recovered per-offset Pearson calculation and accepts optional dot_products so CPU FFT/OpenCL can provide cross-products.
 
-Independent implementation:
+Unresolved:
 
-- src/similarity/native_pearson.py: recovered per-offset Pearson candidate normalization; optional dot_products parameter accepts CPU FFT/OpenCL cross-product candidates.
-- src/similarity/precise_aggregation.py: recovered 23-part and bidirectional 12-slot post-candidate aggregation.
-- tests/test_native_pearson.py and tests/test_precise_aggregation.py cover mathematical edge cases and deterministic examples.
+- Complete algorithm behind the six native 0x140001a40 implementation targets.
+- Exact 12-slot candidate transform in 0x1408effd0.
+- Semantic meaning of the 12 descriptors and 23 partitions.
+- PCM decode/canonicalization and full feature generation through LoadSound, BuildBarks, CalculateFFTDeflection, PreciseBuild.
+- Full end-to-end score parity against original Precise API.
 
-Still unresolved:
-
-- Exact upstream cross-product implementation behind 0x140001a40.
-- Exact candidate-vector transform in the alternate 12-slot helper 0x1408efffd0.
-- Semantic interpretation of the 12 descriptors and 23 partitions.
-- PCM decoding/canonicalization, BuildBarks, PreciseBuild, and complete feature arrays.
-- End-to-end score parity with the original application's Precise scripting API.
-
-Do not label 12 descriptors as Bark bands or 23 partitions as time windows without evidence. Do not infer Content/Precise identities merely from +0x20/+0x28 object offsets.
+Do not label 12 descriptors as Bark bands or 23 partitions as time windows without evidence. Do not map +0x20/+0x28 to Content/Precise solely from offsets.
 
 ## 6. Current independent repository implementation
 

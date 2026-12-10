@@ -121,3 +121,9 @@ These recovered reducers are implemented independently in `src/similarity/precis
 Follow-up x64 disassembly established that each valid offset uses the scaled Pearson calculation: numerator = M*dot - sumX*sumY; varX = max(M*sumX2-sumX^2,0); varY = max(M*sumY2-sumY^2,0); candidate = numerator/(sqrt(varX)*sqrt(varY)). The native path replaces non-finite results with zero and clamps to [-1.0,1.25].
 
 The dot-product candidate vector comes from dispatched helper 0x140001a40. Its exact internal implementation remains open. An independent implementation is provided by src/similarity/native_pearson.py and accepts an optional precomputed dot_products vector so the FFT/OpenCL cross-product stage can be reused.
+
+## Native cross-product helper 0x140001a40
+
+CorrelatePearson calls dispatch wrapper 0x140001a40. It selects one of six CPU-specific targets using the feature selector at 0x140dcf008 and table 0x140dcf258: 0x140008700, 0x1400097a0, 0x14000a7e0, 0x14000b880, 0x14000c9e0, and 0x14000dae0. The resulting candidate-sized vector is used as dot[k] in the Pearson numerator.
+
+The implementations contain scalar/SSE/AVX-style code and size/alignment-specific branches. A visible branch uses a 383-element threshold and prepares extra scratch/plan-like state for some workloads. The specific helper behind that state has not yet been resolved, so it is not yet safe to call this helper an FFT or any single named algorithm. See docs/native-cross-product-helper.md.

@@ -276,11 +276,9 @@ Do not label this path Content, nor assume it is the only Precise path. The meth
 
 ### 6.5 CorrelatePearson — per-offset Pearson equation recovered
 
-Function range: 0x1408fa480–0x1408fbadc.
+Native function range: 0x1408fa480–0x1408fbadc. It requires the longer data length N to be at least template length M, writes N-M+1 candidate values through an output vector, and returns status through AL.
 
-The function validates required pointers and requires the longer data length N to be at least template length M. It emits N-M+1 candidate values to an output vector and returns status through AL.
-
-For every offset k, x is the M-value data window and y is the complete template. The instruction sequence establishes rolling sums, squared sums, and a candidate cross-product vector:
+For every offset k, x is the M-value data window and y is the complete template:
 
 ~~~text
 numerator[k] = M*dot[k] - sum_x[k]*sum_y
@@ -289,23 +287,24 @@ var_y = max(M*sum_y2 - sum_y^2, 0)
 score[k] = numerator[k] / (sqrt(var_x[k]) * sqrt(var_y))
 ~~~
 
-This is algebraically the standard Pearson coefficient. The disassembly establishes the following processing order:
+This is algebraically the standard Pearson coefficient. The machine code establishes this sequence:
 
-1. 0x140001bc0 squares both the longer data vector and shorter template.
-2. 0x140001bf0 obtains sums. The function calculates the initial M-sample data window sum and squared sum, plus the complete template sum and squared sum.
-3. The unrolled rolling loop updates data-window sums by subtracting the outgoing value and adding the incoming value. It updates raw and squared data and handles four adjacent candidates per iteration.
-4. 0x140001a40 creates the cross-product candidate vector dot[k]. Its exact inner implementation remains to be reconstructed, but the following arithmetic uses it as the dot-product term.
-5. The dot product is multiplied by M. The rolling raw-data sum is multiplied by sum_y and subtracted to make the numerator.
-6. The rolling squared-data sum is multiplied by M, then squared raw-data sum is subtracted. The template's scaled centered squared sum is calculated in an extra sentinel slot.
-7. Both scaled variance terms are clamped at zero and square-rooted. Their product is the denominator.
-8. The dispatched division helper writes numerator/denominator.
-9. NaN and Infinity are replaced with zero. The final clamp is [-1.0, 1.25].
+1. 0x140001bc0 squares both data and template.
+2. 0x140001bf0 calculates sums. It initializes the M-sample data window's raw and squared sums and the full template's raw and squared sums.
+3. The rolling loop updates data-window sums by subtracting the outgoing sample and adding the incoming sample. It handles four adjacent candidates per iteration.
+4. 0x140001a40 creates the candidate-sized cross-product vector dot[k].
+5. The function scales dot[k] by M and subtracts sum_x[k]*sum_y to form the numerator.
+6. It forms the scaled centered sum-of-squares terms, clamps them to zero, and takes square roots.
+7. The denominator is divided into the numerator through the dispatched IPP vector division path.
+8. NaN/Infinity results are replaced with zero, then outputs are clamped to [-1.0, 1.25].
 
-Zero-variance windows therefore become zero after native non-finite sanitization. The upper bound 1.25 is unusual for Pearson correlation but is the literal bound in this executable; do not silently replace it with 1.0.
+Zero-variance inputs therefore become zero after native non-finite sanitization. The upper bound 1.25 is the literal bound in this executable and must not be changed to 1.0 in a parity implementation.
 
-The independently authored reference is in src/similarity/native_pearson.py. It uses float64 intermediates and allows a precomputed dot_products vector so FFT/OpenCL dot-product output can be injected. Formula-level equivalence is targeted; bit-for-bit equivalence to the native float32 SIMD code is not claimed.
+The cross-product helper 0x140001a40 is a CPU-feature dispatch wrapper with six targets. See native-cross-product-helper.md for its table and known behavior. The complete internals of those targets are not yet resolved.
 
-See native-correlatepearson-math.md for a complete equation and evidence checklist.
+An independent readable implementation is in src/similarity/native_pearson.py. It uses float64 prefix sums and NumPy valid correlation by default, and accepts a precomputed dot_products array so FFT/OpenCL backends can supply the cross-product term. This targets formula-level behavior, not bit-identical native float32 results.
+
+See native-correlatepearson-math.md for a fuller evidence breakdown.
 
 ### 6.6 The 23-part wrapper: how A and B are produced
 

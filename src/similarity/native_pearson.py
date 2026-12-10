@@ -1,8 +1,8 @@
 """Independent implementation of recovered native Precise Pearson candidates.
 
-This operates on prepared feature arrays, not decoded PCM. It reproduces the
-per-offset Pearson equation and native post-processing. The upstream feature
-builder and the exact native dot-product helper are separate components.
+Inputs are prepared one-dimensional feature arrays, not decoded PCM. This
+module recreates the per-offset normalization and native result cleanup.
+The native cross-product helper and audio feature builder are separate stages.
 """
 from __future__ import annotations
 
@@ -20,26 +20,20 @@ def _vector(values: np.ndarray, name: str) -> np.ndarray:
     return np.ascontiguousarray(data, dtype=np.float32)
 
 
-def correlate_pearson_candidates(
-    data: np.ndarray,
-    template: np.ndarray,
-    *,
-    dot_products: np.ndarray | None = None,
-) -> np.ndarray:
-    """Return one native-style Pearson candidate for every valid offset.
+def correlate_pearson_candidates(data: np.ndarray, template: np.ndarray, *, dot_products: np.ndarray | None = None) -> np.ndarray:
+    """Return one native-style Pearson candidate for each valid template offset.
 
     data has length N and must be at least as long as template (length M).
-    Optional dot_products allows a CPU FFT/OpenCL backend to provide the
-    sliding dot products without changing the recovered normalization.
+    Optional dot_products allows a CPU FFT/OpenCL backend to supply its sliding
+    dot-product vector without changing the recovered Pearson normalization.
 
-    For each offset k:
-      numerator = M*dot[k] - sum_x[k]*sum_y
-      var_x = max(M*sum_x2[k] - sum_x[k]**2, 0)
-      var_y = max(M*sum_y2 - sum_y**2, 0)
-      score = numerator / (sqrt(var_x)*sqrt(var_y))
+    numerator = M*dot[k] - sum_x[k]*sum_y
+    var_x = max(M*sum_x2[k] - sum_x[k]**2, 0)
+    var_y = max(M*sum_y2 - sum_y**2, 0)
+    score = numerator / (sqrt(var_x) * sqrt(var_y))
 
-    NaN/Inf results become zero and the final native clamp is [-1.0, 1.25].
-    Float64 intermediates are used for numerical stability; results are float32.
+    Non-finite division results become zero. The native output clamp is [-1, 1.25].
+    Float64 intermediates are used for numerical stability; output is float32.
     """
     x32 = _vector(data, "data")
     y32 = _vector(template, "template")
