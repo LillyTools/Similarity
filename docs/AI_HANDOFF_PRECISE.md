@@ -286,35 +286,33 @@ These are image/pixel preprocessing kernels, not proof of the audio fingerprint 
 
 ## 5A. Latest native-disassembly findings (2026-12-10)
 
-- CPU cross-product target 0x14000dae0 has two strategies: a direct AVX-512 kernel that accumulates 16 adjacent sliding dot products at once, and a DFT route.
-- The DFT route transforms both inputs, multiplies the packed complex spectra as A*conjugate(B), then transforms the product and copies candidate outputs. The plan object has the signature `DFT` at object offset +0x38.
-- Internal mode bytes observed in this target: 0=automatic direct/DFT selection; 1=direct; 2=transform; 3=tiled/chunked transform. In automatic mode, the extra argument is confirmed to be candidate_count=N-M+1, so metric=trunc(min(N,M)*candidate_count/max(N,M)) is compared with 383. These are internal option values, not confirmed UI labels.
-- `fft_cross_correlation_sums_full()` is now an independent CPU reference for the full-length DFT equation and can feed `correlate_pearson_candidates(..., dot_products=...)`. The original embedded OpenCL path remains a fixed 512-point overlap-add algorithm.
-- See `native-dft-cross-correlation.md` for exact stages and unresolved buffer-alignment details.
+Read native-precise-callgraph.md, native-precise-aggregation.md, native-correlatepearson-math.md, native-cross-product-helper.md, native-dft-cross-correlation.md, native-slot-candidate-math.md, native-slot-statistics.md, and native-bark-bands.md before continuing.
 
-Read native-precise-callgraph.md for the native call graph, native-precise-aggregation.md for add/max reducers, native-correlatepearson-math.md for the Pearson equation, native-cross-product-helper.md for cross-products, native-slot-candidate-math.md / native-slot-statistics.md for the 12-slot path, and native-bark-bands.md for the confirmed BuildBarks frequency partition.
+Confirmed findings:
 
-Confirmed:
-
-- CalculateSkeleton computes bucketed population standard deviation: sqrt(max(0, mean(x*x)-mean(x)^2)), with at most 661,500 source floats and at least 100 output elements.
-- BuildBarks has twelve frequency-band upper edges: 200, 400, 630, 920, 1270, 1720, 2320, 3150, 4400, 6400, 9500, and 11025 Hz. The code maps each edge to floor(f*2048/11025). The resulting half-open bin intervals cover [0,2048); see native-bark-bands.md.
-- BuildBarks requires at least 16384 floats, initializes a working vector with zero, and accumulates four successive 2048-float blocks with elementwise additions. `0x140001e30` computes per-band mean and sample standard deviation. `0x1408f3130` transforms the latter to inverse population standard deviation using `sqrt(n/(n-1))/sample_std` when it exceeds 1e-6; otherwise it leaves the small value unchanged. For each band, BuildBarks calculates `(dot/bin_count - mean_a*mean_b) * scale_a * scale_b` and appends one scalar.
-- PreciseBuild requires a 4096-float cache window, advances by 2048 floats, and appends 2048 cached floats from each successful lookup before calling BuildBarks. The cache-generation path is not yet identified.
-- PreciseBuild subsequently iterates twelve descriptors. This strongly corresponds in count to the twelve BuildBarks bands, but the exact descriptor-to-band pointer mapping remains to be proved.
-- The BuildBarks bin-scale denominator 11025 is consistent with the 22050 LoadSound option and its Nyquist frequency, but the exact decoder configuration reaching this path is not conclusively established.
-- The 12-slot helper uses rolling mean and inverse-standard-deviation vectors from 0x1408f06e0, with window M=300. Its result clamp is [0,1]. CorrelatePearson's clamp is [-1,1].
-- The 23-part and bidirectional 12-slot add/max score reducers are implemented in precise_aggregation.py.
-- Cross-product helper 0x140001a40 dispatches to six CPU-specific targets. Target index 5 contains a direct AVX-512 FMA route and a separate power-of-two transform/complex-multiply route.
-- opencl_fft_audio.py exposes cross_correlate() to provide raw GPU dot products to native_pearson.py; actual GPU execution is still unverified.
+- CalculateSkeleton computes bucketed population standard deviation, capped at 661,500 input floats, with at least 100 output elements.
+- BuildBarks has twelve frequency-band upper edges: 200, 400, 630, 920, 1270, 1720, 2320, 3150, 4400, 6400, 9500, and 11025 Hz. The exact mapping of each Precise descriptor to a band remains unproven.
+- PreciseBuild uses 4096-float cache windows, advances by 2048 floats, and subsequently processes twelve descriptors. The cache-generation path remains unknown.
+- CorrelatePearson calculates N-M+1 Pearson candidates, replaces non-finite results with zero, and clamps to [-1,1].
+- The 12-slot path uses M=300 rolling means/inverse standard deviations and creates positive Pearson candidates clamped to [0,1].
+- The 23-part and bidirectional 12-slot add/max reducers are implemented in precise_aggregation.py.
+- CPU cross-product target 0x14000dae0 has direct AVX-512 (16 adjacent candidates in parallel) and full/tiled DFT strategies. Its spectral product is A*conjugate(B), i.e. frequency-domain cross-correlation.
+- Automatic mode 0 uses candidate_count=N-M+1 and metric=floor(min(N,M)*candidate_count/max(N,M)); metric<=383 selects direct AVX-512, otherwise DFT.
+- For DFT, max(N,M)<3*min(N,M) selects full mode 2 with T=nextPowerOfTwo(N+M-1). A ratio >=3 selects tiled mode 3 with T=nextPowerOfTwo(2*min(N,M)).
+- Transform setup selector 1 writes 1/T to +0x168; selector 2 writes 1/T to +0x170; selector 4 writes 1/sqrt(T) to both; selector 8 bypasses these writes. Both native correlation DFT callsites pass selector 2. The exact backend interpretation of the two plan fields is not fully traced.
+- The repository now provides a 512-point block FFT, a full zero-padded DFT, a tiled overlap-save DFT, plan_native_target5_cross_correlation(), adaptive_cross_correlation_sums(), and correlate_pearson_candidates_auto(). The CPU planner follows the observed route policy, but its implementations do not reproduce native buffer layouts or the exact tiled schedule.
 
 Still unresolved:
 
-- The exact statistic returned by the selected IPP target behind 0x140001e30 and the semantic meaning of the sqrt(n/(n-1))/statistic correction.
-- The original generation path for the 4096-float cache blocks.
-- Exact candidate-generation implementation for the other cross-product dispatch targets.
-- Full PCM decoding/canonicalization and end-to-end score parity against the original application's Precise API.
+- Native DFT backend identity and exact interpretation of plan fields.
+- Exact native tiled chunk advance, padding, overlap and tail handling.
+- Exact upstream candidate transform in the twelve-slot path and the semantic mapping of twelve descriptors.
+- Full PCM decoding/canonicalization, cache generation, and end-to-end Precise score parity.
+- Actual OpenCL device execution and performance.
 
-Do not claim that all twelve Precise descriptors have been fully mapped to the frequency table until their data pointers are traced. Do not infer an exact sample rate only from the 11025-Hz bin denominator.
+Do not infer that the native transform is a named third-party FFT library. Do not equate the 12 descriptors with the 12 Bark bands without tracing their data pointers.
+
+
 
 ## 6. Current independent repository implementation
 
