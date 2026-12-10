@@ -7,13 +7,13 @@ This repository is not the original application's source code, is not affiliated
 ## Implemented
 
 - Pearson-normalized sliding cross-correlation on CPU.
-- A 512-point block-FFT cross-correlation reference using NumPy, with optional SciPy acceleration.
+- 512-point block-FFT, full DFT and tiled overlap-save DFT cross-correlation references using NumPy, with optional SciPy acceleration.
 - An OpenCL GPU backend with separate template-FFT, signal-block correlation, and normalization kernels.
 - Tests comparing block-FFT dot products and normalized scores against direct correlation.
 - Independent implementations and tests for the recovered 23-part and bidirectional 12-slot Precise aggregation stages.
 - Binary analysis notes separating observed facts, public documentation, inferences, and unresolved details.
 
-Important scope boundary: the per-offset Pearson equation and the 23-part / 12-slot aggregation have independent implementations. This is not yet a full replacement for Similarity's acoustic fingerprints: PCM-to-feature extraction, exact dot-product internals, the exact descriptor-to-band mapping, cache-generation path, and end-to-end score parity remain under investigation. Similarity's Content and Precise methods are distinct; the current implementation focuses on the 512-point FFT correlation primitive associated with the OpenCL/Precise path.
+Important scope boundary: the per-offset Pearson equation and the 23-part / 12-slot aggregation have independent implementations. An adaptive direct/full/tiled CPU cross-product planner is also available. This is not yet a full replacement for Similarity's acoustic fingerprints: PCM-to-feature extraction, exact dot-product internals, the exact descriptor-to-band mapping, cache-generation path, and end-to-end score parity remain under investigation. Similarity's Content and Precise methods are distinct; the current implementation focuses on the 512-point FFT correlation primitive associated with the OpenCL/Precise path.
 
 ## Install
 
@@ -28,8 +28,8 @@ See [AI_HANDOFF_PRECISE.md](docs/AI_HANDOFF_PRECISE.md) before changing the fing
 ## Main modules
 
 - src/similarity/audio_correlation.py — direct CPU Pearson correlation baseline.
-- src/similarity/native_pearson.py — recovered native sliding Pearson candidate formula.
-- src/similarity/fft_correlation.py — 512-point block-FFT CPU reference plus full-length power-of-two DFT cross-correlation.
+- src/similarity/native_pearson.py — recovered Pearson formula plus correlate_pearson_candidates_auto().
+- src/similarity/fft_correlation.py — 512-point block FFT, full DFT, tiled overlap-save DFT and target-5-inspired route planner.
 - src/similarity/opencl_audio.py — direct-parallel OpenCL baseline.
 - src/similarity/opencl_fft_audio.py — 512-point block-FFT OpenCL backend, including raw cross_correlate() output for native Pearson normalization.
 - src/similarity/precise_aggregation.py — recovered Precise 23-part / 12-slot reducers.
