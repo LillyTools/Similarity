@@ -168,12 +168,12 @@ Let:
 - `A` = scalar written by helper `0x1409059a0` into the local output slot at `[rbp+0x710]`. Its semantic meaning is not yet identified.
 - `B` = arithmetic mean of the 23 floats in the vector returned by `0x1409059a0`, written to `[rbp+0x718]`.
 
-The visible scalar instructions then implement:
+The visible scalar instructions then implement (the guard value is the embedded double constant `1e-6`):
 
 ```text
 A_pos = max(A, 0)
 
-if B > epsilon:
+if B > 1e-6:
     score = ((A_pos / B) * A_pos) ** 2
 else:
     score = 0
@@ -205,9 +205,47 @@ When either `+0x28` pointer is null, control reaches `0x140906ce7`. It then chec
 6. Each `0x1408f13c0` call iterates 12 descriptor slots. It calls per-slot helper `0x1408effd0`, accumulates slot outputs using CPU-dispatched vector routines, and multiplies its accumulated first output by the constant at `0x140d7b6d0`, which is approximately `1/12`.
 7. The caller also invokes `0x140001fe0` twice with count 12 on two 12-element vectors.
 
-**Interpretation:** this path performs a two-direction, 12-slot feature comparison, with each `0x1408f13c0` call producing an average over twelve slot-level outputs. This interpretation is supported by the two calls and 1/12 multiplier, but the semantic names/definitions of the slots remain unknown.
+**Observed behavior of helper `0x1408f13c0`:**
 
-**Unknown:** the complete scalar formula for this alternate path is not yet safely reconstructed. It adds intermediate results, combines them with further sums/means, applies a 0.5 factor, and clamps the result to [0,1], but the variables' exact semantic mapping and all guard behavior still need to be traced through helper `0x1408f13c0` and its callee `0x1408effd0`.
+- It loops exactly 12 times, advancing each of its descriptor pointers by 24 bytes per iteration.
+- Each iteration calls `0x1408effd0`, passing the current slot's data and associated length/offset parameters.
+- The per-slot helper creates/uses sliding intermediate vectors. Its visible loop length is derived from two lengths as `lenA - lenB + 1`; it performs neighborhood/offset arithmetic on the inputs. The exact semantic interpretation of those arrays is still unresolved.
+- After processing the 12 slots, `0x1408f13c0` reduces an accumulated vector and multiplies by the constant at `0x140d7b6d0` (approximately `1/12`). It therefore produces a 12-slot average as one of its outputs.
+- The caller invokes `0x1408f13c0` twice with the descriptor sets reversed, producing two directional scalar outputs and two 12-element result vectors.
+
+### 6.4 Alternate `+0x20` path: recovered score combination
+
+The caller then invokes the arithmetic-mean dispatcher `0x140001fe0` twice with count 12, once for each returned 12-element vector.
+
+Let:
+
+- `S1`, `S2` = the two scalar outputs from the two `0x1408f13c0` calls.
+- `M1`, `M2` = the arithmetic means of their corresponding 12-element result vectors.
+- `N = max(S1 + S2, 0)`.
+- `D = M1 + M2`.
+
+The visible instructions implement:
+
+```text
+if D > 1e-6:
+    score = 0.5 * N * (N / D)
+else:
+    score = 0
+
+score = clamp(score, 0, 1)
+```
+
+Equivalently, for `D > 1e-6`:
+
+```text
+score = clamp(0.5 * max(S1 + S2, 0)^2 / (M1 + M2), 0, 1)
+```
+
+This formula is grounded in the scalar instruction sequence: add the two directional scalar outputs; clamp their sum to non-negative; add the two 12-value means; guard the denominator against the embedded `1e-6` double constant; divide, multiply by half the numerator, then clamp to [0,1].
+
+**Unknown:** the acoustic meaning of `S1`, `S2`, `M1`, `M2` and of the per-slot `0x1408effd0` result vectors is not established yet. The numeric score composition is visible, but the feature semantics are not.
+
+Do not label this path Content, nor assume it is the only Precise path. The method name `CalculatePrecise` covers both data layouts.
 
 Do not label this path Content, nor assume it is the only Precise path. The method name `CalculatePrecise` covers both data layouts.
 
@@ -254,7 +292,7 @@ CalculatePrecise
        ├─ helper 0x1408f13c0 twice (two directions)
        │    └─ 12 per-slot operations and 1/12 averaging
        ├─ two additional 12-value means
-       └─ scalar combination (partial formula understood; exact mapping remains open)
+       └─ score = clamp(0.5 * max(S1+S2,0)^2 / (M1+M2), 0, 1), with denominator guard
 ```
 
 The two LoadSound options shown above are literal numeric arguments observed at the call sites; they may be sample-rate or resampling configuration values, but their exact meaning remains unproven.
@@ -281,7 +319,7 @@ The latest native disassembly establishes:
 - `PreciseBuild` calls `BuildBarks` and post-processes twelve descriptor slots.
 - `CalculatePrecise` supports two alternate feature-data layouts, distinguished by object pointers at offsets `+0x28` and `+0x20`.
 - The `+0x28` path uses a 23-part `CorrelatePearson` helper and a recovered final formula in terms of the helper scalar A and mean B.
-- The `+0x20` path invokes `PrecisePrecalculate`, uses two 12-slot directional helper passes, and has a partially recovered scalar combination.
+- The `+0x20` path invokes `PrecisePrecalculate`, uses two 12-slot directional helper passes, and has a recovered scalar formula in terms of S1/S2 and M1/M2; the feature semantics of those intermediate values remain unknown.
 - The generic `0x140001fe0` call is a CPU/SIMD-dispatched arithmetic mean, not an unknown final scorer.
 
 **Status:** the native call graph and part of the final arithmetic are recovered. The exact feature semantics, the scalar A / 23 returned segment meanings, and the alternate `+0x20` score mapping remain open. This is not yet a complete end-to-end Precise implementation.

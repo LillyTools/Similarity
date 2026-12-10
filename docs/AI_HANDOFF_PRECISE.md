@@ -298,7 +298,7 @@ New verified details:
 - **Correction to an earlier draft:** `PrecisePrecalculate` is called on the `+0x20` branch, not the `+0x28` / 23-part branch.
 - The generic helper at `0x140001fe0` is a CPU/SIMD-dispatched arithmetic-mean routine. It is not an unknown scorer.
 
-The exact meanings of the 12 descriptor slots, 23 partitions, scalar A, and the two feature-pointer layouts remain unknown. Do not label either layout as Content or Precise based only on the offsets.
+The exact meanings of the 12 descriptor slots, 23 partitions, scalar A, and the two feature-pointer layouts remain unknown. Do not label either layout as Content or Precise based only on the offsets. The `+0x20` branch's numeric formula has since been recovered as `clamp(0.5 * max(S1+S2,0)^2 / (M1+M2), 0, 1)` when `M1+M2 > 1e-6`; see the native call-graph report for definitions and unresolved feature semantics.
 
 ## 6. Current independent repository implementation
 
