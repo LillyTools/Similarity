@@ -462,7 +462,7 @@ Prioritize work in this order:
 3. Trace `0x1408f13c0` and `0x1408effd0` to finish the alternate `+0x20` branch's scalar aggregation.
 4. Identify whether the `+0x28` and `+0x20` representations map to different format/cache versions, algorithm generations, or preparation modes. Do not label them without evidence.
 5. Analyze helper callees used by `CalculateFFTDeflection`, particularly `0x1408f06e0`, `0x1408f2f40`, `0x1408f3130`, and helpers used in the 12-slot loop.
-6. Recover exact Bark filter boundaries and coefficients used by `BuildBarks`.
+6. Resolve the exact statistic returned by the selected IPP target behind `0x140001e30` and the meaning of the per-band correction factor `sqrt(n/(n-1))/statistic`.
 7. Confirm the decoder options passed through the two LoadSound variants; do not assume the numeric 22,050 and 16,000 arguments definitively indicate output sample rates until the callee is understood.
 8. Map the cache layout associated with the `+0x28` and `+0x20` feature pointers.
 9. Only then implement complete independent Precise fingerprint creation and final score calculation.

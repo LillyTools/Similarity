@@ -41,6 +41,7 @@ See [AI_HANDOFF_PRECISE.md](docs/AI_HANDOFF_PRECISE.md) before changing the fing
 - docs/native-correlatepearson-math.md — recovered CorrelatePearson formula and evidence.
 - docs/native-cross-product-helper.md — CPU-dispatched native dot-product helper analysis.
 - docs/native-slot-candidate-math.md — recovered 12-slot candidate operations and unresolved operand meanings.
+- docs/native-bark-bands.md — confirmed BuildBarks frequency-edge constants and 2048-bin ranges.
 
 ## GPU validation
 

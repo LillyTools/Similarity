@@ -303,8 +303,8 @@ Confirmed:
 
 Still unresolved:
 
-- The exact per-band statistic calculated by the selected target of 0x140001e30 and the semantics of all BuildBarks statistic arrays.
-- The exact descriptor-to-frequency-band mapping after BuildBarks.
+- The exact statistic returned by the selected IPP target behind 0x140001e30 and the semantic meaning of the sqrt(n/(n-1))/statistic correction.
+- The exact descriptor-to-frequency-band data-pointer mapping after BuildBarks.
 - The original generation path for the 4096-float cache blocks.
 - Exact candidate-generation implementation for the other cross-product dispatch targets.
 - Full PCM decoding/canonicalization and end-to-end score parity against the original application's Precise API.
