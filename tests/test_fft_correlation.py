@@ -88,3 +88,60 @@ def test_full_fft_pearson_results_can_feed_native_normalizer():
     actual = correlate_pearson_candidates(signal, template, dot_products=dot_products)
     assert int(np.argmax(actual)) == 333
     assert float(actual[333]) == pytest.approx(1.0, abs=2e-5)
+
+
+
+def test_tiled_fft_matches_direct_for_varied_lengths():
+    from similarity.fft_correlation import fft_cross_correlation_sums_tiled
+
+    rng = np.random.default_rng(817)
+    for signal_length, template_length in [(35, 3), (129, 17), (8192, 257), (5003, 1000)]:
+        signal = rng.normal(size=signal_length).astype(np.float32)
+        template = rng.normal(size=template_length).astype(np.float32)
+        actual = fft_cross_correlation_sums_tiled(signal, template)
+        expected = np.correlate(
+            signal.astype(np.float64), template.astype(np.float64), mode="valid"
+        )
+        np.testing.assert_allclose(actual, expected, rtol=3e-5, atol=3e-5)
+
+
+def test_native_target5_auto_planner_selects_observed_routes():
+    from similarity.fft_correlation import plan_native_target5_cross_correlation
+
+    direct = plan_native_target5_cross_correlation(100, 10)
+    assert direct.strategy == "direct"
+    assert direct.metric == 9
+
+    full = plan_native_target5_cross_correlation(2000, 1000)
+    assert full.strategy == "full_dft"
+    assert full.metric == 500
+    assert full.fft_size == 4096
+
+    tiled = plan_native_target5_cross_correlation(5000, 1000)
+    assert tiled.strategy == "tiled_dft"
+    assert tiled.metric == 800
+    assert tiled.fft_size == 2048
+    assert tiled.block_step == 1049
+
+
+def test_native_target5_explicit_modes_override_automatic_selection():
+    from similarity.fft_correlation import plan_native_target5_cross_correlation
+
+    assert plan_native_target5_cross_correlation(100, 10, mode=1).strategy == "direct"
+    assert plan_native_target5_cross_correlation(100, 10, mode=2).strategy == "full_dft"
+    assert plan_native_target5_cross_correlation(100, 10, mode=3).strategy == "tiled_dft"
+
+
+def test_adaptive_dot_products_match_direct_pearson_insertion():
+    from similarity.fft_correlation import adaptive_cross_correlation_sums
+    from similarity.native_pearson import correlate_pearson_candidates
+
+    rng = np.random.default_rng(8712)
+    template = rng.normal(size=173).astype(np.float32)
+    signal = rng.normal(size=6000).astype(np.float32)
+    signal[2317:2317 + template.size] = template
+    dots, plan = adaptive_cross_correlation_sums(signal, template)
+    scores = correlate_pearson_candidates(signal, template, dot_products=dots)
+    assert plan.strategy in ("full_dft", "tiled_dft")
+    assert int(np.argmax(scores)) == 2317
+    assert float(scores[2317]) == pytest.approx(1.0, abs=3e-5)

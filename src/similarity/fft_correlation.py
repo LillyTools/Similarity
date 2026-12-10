@@ -7,6 +7,8 @@ extractor.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 import numpy as np
 
 try:  # Optional acceleration for CPU-side reference runs.
@@ -171,3 +173,148 @@ def fft_cross_correlation_sums_full(
     correlation = irfft(cross_spectrum, n=transform_size)
     valid_count = x.size - y.size + 1
     return correlation[:valid_count].astype(np.float32)
+
+
+
+def fft_cross_correlation_sums_tiled(
+    signal: np.ndarray,
+    template: np.ndarray,
+    *,
+    fft_size: int | None = None,
+) -> np.ndarray:
+    """Compute valid sliding dot products with independent overlap-save DFT.
+
+    The default transform size is next_power_of_two(2 * template_length).
+    Each block advances by T-M+1 candidates. This reproduces the mathematical
+    tiled correlation contract, not the vendor's exact chunk offsets/buffers.
+    """
+    x = _as_audio_vector(signal, "signal").astype(np.float64, copy=False)
+    y = _as_audio_vector(template, "template").astype(np.float64, copy=False)
+    if y.size > x.size:
+        raise ValueError("template cannot be longer than signal")
+
+    minimum_size = 2 * int(y.size)
+    if fft_size is None:
+        transform_size = 1 << (minimum_size - 1).bit_length()
+    else:
+        if isinstance(fft_size, bool) or not isinstance(fft_size, (int, np.integer)):
+            raise TypeError("fft_size must be an integer or None")
+        transform_size = int(fft_size)
+        if transform_size < 2 or transform_size & (transform_size - 1):
+            raise ValueError("fft_size must be a power of two greater than one")
+        if transform_size < y.size:
+            raise ValueError("fft_size must be at least the template length")
+
+    step = transform_size - y.size + 1
+    if step <= 0:
+        raise ValueError("fft_size does not leave any valid output positions")
+
+    rfft = _scipy_fft.rfft if _scipy_fft is not None else np.fft.rfft
+    irfft = _scipy_fft.irfft if _scipy_fft is not None else np.fft.irfft
+    reversed_template_spectrum = rfft(y[::-1], n=transform_size)
+    output_count = x.size - y.size + 1
+    output = np.empty(output_count, dtype=np.float32)
+
+    for output_start in range(0, output_count, step):
+        block = np.zeros(transform_size, dtype=np.float64)
+        copied = min(transform_size, x.size - output_start)
+        block[:copied] = x[output_start : output_start + copied]
+        convolution = irfft(
+            rfft(block, n=transform_size) * reversed_template_spectrum,
+            n=transform_size,
+        )
+        valid = min(step, output_count - output_start)
+        first_valid = y.size - 1
+        output[output_start : output_start + valid] = convolution[
+            first_valid : first_valid + valid
+        ].astype(np.float32)
+    return output
+
+
+@dataclass(frozen=True, slots=True)
+class NativeCrossCorrelationPlan:
+    """Independent plan mirroring target #5 route selection."""
+
+    requested_mode: int
+    selected_mode: int
+    strategy: str
+    signal_length: int
+    template_length: int
+    candidate_count: int
+    metric: int
+    fft_size: int | None
+    block_step: int | None
+
+
+def plan_native_target5_cross_correlation(
+    signal_length: int,
+    template_length: int,
+    *,
+    mode: int = 0,
+) -> NativeCrossCorrelationPlan:
+    """Plan direct/full/tiled route using the observed target #5 policy.
+
+    Internal mode values: 0=automatic, 1=direct, 2=full DFT, 3=tiled DFT.
+    Automatic metric = floor(min(N,M) * (N-M+1) / max(N,M)).
+    """
+    for value, name in (
+        (signal_length, "signal_length"),
+        (template_length, "template_length"),
+        (mode, "mode"),
+    ):
+        if isinstance(value, bool) or not isinstance(value, (int, np.integer)):
+            raise TypeError(f"{name} must be an integer")
+
+    n, m, requested = int(signal_length), int(template_length), int(mode)
+    if n <= 0 or m <= 0:
+        raise ValueError("input lengths must be positive")
+    if m > n:
+        raise ValueError("signal_length must be at least template_length")
+    if requested not in (0, 1, 2, 3):
+        raise ValueError("mode must be 0, 1, 2, or 3")
+
+    candidate_count = n - m + 1
+    metric = (min(n, m) * candidate_count) // max(n, m)
+    if requested == 0:
+        if metric <= 383:
+            selected = 1
+        elif max(n, m) >= 3 * min(n, m):
+            selected = 3
+        else:
+            selected = 2
+    else:
+        selected = requested
+
+    if selected == 1:
+        return NativeCrossCorrelationPlan(
+            requested, selected, "direct", n, m, candidate_count, metric, None, None
+        )
+    if selected == 2:
+        size = 1 << (n + m - 2).bit_length()
+        return NativeCrossCorrelationPlan(
+            requested, selected, "full_dft", n, m, candidate_count, metric, size, None
+        )
+
+    size = 1 << (2 * min(n, m) - 1).bit_length()
+    return NativeCrossCorrelationPlan(
+        requested, selected, "tiled_dft", n, m, candidate_count, metric, size, size - m + 1
+    )
+
+
+def adaptive_cross_correlation_sums(
+    signal: np.ndarray,
+    template: np.ndarray,
+    *,
+    mode: int = 0,
+) -> tuple[np.ndarray, NativeCrossCorrelationPlan]:
+    """Return raw sliding dot products and the selected independent plan."""
+    x = _as_audio_vector(signal, "signal")
+    y = _as_audio_vector(template, "template")
+    plan = plan_native_target5_cross_correlation(x.size, y.size, mode=mode)
+
+    if plan.strategy == "direct":
+        dots = np.correlate(x.astype(np.float64), y.astype(np.float64), mode="valid")
+        return dots.astype(np.float32), plan
+    if plan.strategy == "full_dft":
+        return fft_cross_correlation_sums_full(x, y, fft_size=plan.fft_size), plan
+    return fft_cross_correlation_sums_tiled(x, y, fft_size=plan.fft_size), plan
