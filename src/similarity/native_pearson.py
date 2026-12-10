@@ -32,7 +32,7 @@ def correlate_pearson_candidates(data: np.ndarray, template: np.ndarray, *, dot_
     var_y = max(M*sum_y2 - sum_y**2, 0)
     score = numerator / (sqrt(var_x) * sqrt(var_y))
 
-    Non-finite division results become zero. The native output clamp is [-1, 1.25].
+    Non-finite division results become zero. The native output clamp is [-1, 1].
     Float64 intermediates are used for numerical stability; output is float32.
     """
     x32 = _vector(data, "data")
@@ -75,5 +75,5 @@ def correlate_pearson_candidates(data: np.ndarray, template: np.ndarray, *, dot_
     valid = denominator > 0.0
     scores[valid] = numerator[valid] / denominator[valid]
     scores[~np.isfinite(scores)] = 0.0
-    np.clip(scores, -1.0, 1.25, out=scores)
+    np.clip(scores, -1.0, 1.0, out=scores)
     return scores.astype(np.float32)

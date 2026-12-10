@@ -9,7 +9,7 @@ def test_native_operation_order_and_centering():
     center = np.array([1, 2, 3], dtype=np.float32)
     scale = np.array([2, 2, 2], dtype=np.float32)
     actual = compose_precise_slot_candidates(dots, 12, center, 1.0, scale, 0.5)
-    expected = np.array([1, 1.25, 1.25], dtype=np.float32)
+    expected = np.array([1, 1.0, 1.0], dtype=np.float32)
     np.testing.assert_allclose(actual, expected, rtol=0, atol=1e-6)
 
 
@@ -18,7 +18,7 @@ def test_native_lower_and_upper_clamps():
     zeros = np.zeros(3, dtype=np.float32)
     ones = np.ones(3, dtype=np.float32)
     actual = compose_precise_slot_candidates(dots, 1, zeros, 0.0, ones, 1.0)
-    np.testing.assert_array_equal(actual, np.array([0, 1.25, 1.25], dtype=np.float32))
+    np.testing.assert_array_equal(actual, np.array([0, 1.0, 1.0], dtype=np.float32))
 
 
 def test_candidate_vectors_must_have_equal_lengths():

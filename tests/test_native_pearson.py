@@ -90,3 +90,11 @@ def test_512_point_fft_dot_products_feed_native_pearson():
     np.testing.assert_allclose(fft_scores, direct_scores, rtol=3e-5, atol=3e-5)
     assert int(np.argmax(fft_scores)) == 1921
     assert float(fft_scores[1921]) == pytest.approx(1.0, abs=2e-5)
+
+
+def test_native_upper_bound_is_one():
+    data = np.array([1, 2, 3], dtype=np.float32)
+    template = np.array([1, 2, 3], dtype=np.float32)
+    deliberately_large_dot = np.array([1000.0], dtype=np.float64)
+    score = correlate_pearson_candidates(data, template, dot_products=deliberately_large_dot)
+    assert score[0] == pytest.approx(1.0)

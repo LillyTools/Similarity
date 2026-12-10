@@ -6,6 +6,7 @@ from .opencl_fft_audio import OpenCLFFTAudioMatcher
 from .native_pearson import correlate_pearson_candidates
 from .precise_aggregation import precise_12_slot_bidirectional_score, precise_23_part_score
 from .precise_slot_candidates import compose_precise_slot_candidates
+from .precise_window_stats import SlidingFeatureStatistics, prepare_sliding_feature_statistics
 
 __all__ = [
     "MatchResult",
@@ -18,4 +19,6 @@ __all__ = [
     "precise_12_slot_bidirectional_score",
     "precise_23_part_score",
     "compose_precise_slot_candidates",
+    "SlidingFeatureStatistics",
+    "prepare_sliding_feature_statistics",
 ]

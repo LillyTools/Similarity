@@ -37,11 +37,11 @@ def compose_precise_slot_candidates(
         candidates *= scale_vector
         candidates *= scale_scalar
         candidates = max(candidates, 0)
-        candidates = min(candidates, 1.25)
+        candidates = min(candidates, 1.0)
 
-    The four center/scale operands are deliberately named neutrally. Their
-    exact statistical or feature meanings have not yet been proven from the
-    executable. This reconstructs the candidate stage, not feature extraction.
+    The vector-side center/scale inputs are strongly consistent with rolling
+    means and inverse standard deviations from the 12-slot preparation path.
+    The two scalar producer mappings remain under investigation.
     """
     if isinstance(template_length, bool) or not isinstance(template_length, (int, np.integer)):
         raise TypeError("template_length must be an integer")
@@ -65,5 +65,5 @@ def compose_precise_slot_candidates(
     np.multiply(candidates, scale, out=candidates)
     np.multiply(candidates, np.float32(scale_scalar), out=candidates)
     np.maximum(candidates, np.float32(0.0), out=candidates)
-    np.minimum(candidates, np.float32(1.25), out=candidates)
+    np.minimum(candidates, np.float32(1.0), out=candidates)
     return candidates
