@@ -286,20 +286,21 @@ These are image/pixel preprocessing kernels, not proof of the audio fingerprint 
 
 ## 5A. Latest native-disassembly findings (2026-12-10)
 
-Read [native-precise-callgraph.md](native-precise-callgraph.md) for address-specific function ranges, call flow, recovered score equations, and the current `CorrelatePearson` / 23-part wrapper analysis.
+Read [native-precise-callgraph.md](native-precise-callgraph.md) for address-specific function ranges, call flow, recovered score equations, and detailed `CorrelatePearson` / 23-part wrapper analysis.
 
 New findings:
 
 - `CalculateSkeleton` computes a bucketed population standard deviation: `sqrt(max(0, mean(x*x) - mean(x)^2))`. It caps input processing at 661,500 floats and ensures the output has at least 100 elements.
 - `PreciseBuild` calls `BuildBarks` and performs 12 descriptor-slot post-processing passes. The slots' semantic labels are not yet known.
 - `CalculatePrecise` has two alternate feature-data layouts:
-  - When both object pointers at `+0x28` exist, helper `0x1409059a0` partitions both arrays into 23 slices. Each of its 23 iterations calls `CorrelatePearson`, then a dispatched vector-combine helper `0x140001c80` and a per-slice scalar helper `0x140001cb0`. The per-slice outputs form a 23-value vector whose arithmetic mean is B. After the loop, `0x140001cb0` reduces the common accumulated candidate vector to scalar A; A is then multiplied by approximately `0.034375000745`. The helper's exact combination/reduction mathematics is still unknown.
+  - When both object pointers at `+0x28` exist, helper `0x1409059a0` partitions both arrays into 23 slices. Each iteration calls `CorrelatePearson`, combines its candidate vector through dispatched helper `0x140001c80`, and writes one slice summary through `0x140001cb0`. The 23 summaries form a vector whose arithmetic mean is B. After all iterations, `0x140001cb0` reduces the common accumulated candidate vector to scalar A, then A is multiplied by approximately `0.034375000745`. The exact combine/reduction equations are unresolved.
   - The caller's final score expression for this path is `clamp(((max(A,0)/B)*max(A,0))^2, 0, 1)`, with a small positive-denominator guard.
   - When both `+0x20` pointers exist, the alternate branch calls `PrecisePrecalculate`, then helper `0x1408f13c0` twice. That helper loops 12 feature slots per direction and produces averaged outputs. The caller's numeric formula is `clamp(0.5 * max(S1+S2,0)^2 / (M1+M2), 0, 1)` when the denominator exceeds `1e-6`.
 - **Correction to earlier drafts:** `PrecisePrecalculate` is called on the `+0x20` branch, not the `+0x28` / 23-part branch.
 - The generic helper at `0x140001fe0` is a CPU/SIMD-dispatched arithmetic-mean routine.
-- `CorrelatePearson` requires non-null input/output pointers and `N >= M`, then creates `N-M+1` shifted candidates. Its inner loop processes neighboring offsets in groups of four. The output path includes dispatched element-wise floating-point division, IEEE-754 exceptional-value classification/sanitizing, and a dispatched clamp to `[-1.0, 1.25]`. It returns status via AL and writes numeric outputs through vectors; it is not a single coefficient returned in XMM0.
-- The exact shifted-alignment equation, meanings of the division inputs, exceptional fallback, `0x140001c80` combine operation, `0x140001cb0` per-slice reduction, and meanings of A / the 23 returned segment values remain unresolved.
+- `CorrelatePearson` validates pointers and `N >= M`, constructs `N-M+1` offset candidates, and updates multiple shifted rolling-accumulator streams four candidates at a time. It then performs dispatched element-wise vector division, classifies/sanitizes exceptional float values, and clamps values to `[-1.0, 1.25]`. It returns success via AL and writes numeric arrays through output buffers; it does not directly return one Pearson coefficient.
+- The 23-part wrapper divides both vector lengths by 23, calls `CorrelatePearson` on corresponding slices, combines each output vector into a shared candidate accumulator, and creates one per-slice scalar summary. The final helper's precise math is still unknown; therefore A is only defined by its data flow and 0.034375 multiplier, not by a guessed statistic.
+- The exact shifted-candidate equation, division operands' semantic meaning, exceptional fallback, `0x140001c80` combine operation, `0x140001cb0` reduction, and meanings of A / the 23 per-slice summaries remain unresolved.
 
 Do not label the 12 slots as Bark bands or the 23 segments as temporal frames without further proof. Do not assume the `+0x20` and `+0x28` layouts map to Content/Precise merely from their offsets.
 
