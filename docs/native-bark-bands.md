@@ -54,7 +54,21 @@ Function range: `0x1408f2740–0x1408f2cfa`.
 - For each band it calls `0x140001a40` on the corresponding slice, divides the cross-product by that band's bin count, subtracts the product of the two band means, then multiplies by the two per-band scale values. This creates one centered/scaled scalar per band.
 - Helper `0x1408f3130` walks the same twelve edge values, calls the dispatched band-statistic helper `0x140001e30` on each band slice, and when the returned statistic exceeds `1e-6`, applies the factor `sqrt(n/(n-1)) / statistic`.
 
-The call to `0x140001e30` passes the band-slice pointer, band length, two output pointers, and an extra integer mode/hint value of 1. Its selected target is reached through an IPP dispatch wrapper. This argument pattern is consistent with a combined mean/standard-deviation routine. The second output is then replaced by `sqrt(n/(n-1))/value`, making it an adjusted inverse-spread value. The exact IPP symbol and precise convention used for its standard deviation output are not confirmed because no symbol names are available.
+The call to `0x140001e30` passes the band-slice pointer, band length, mean output pointer, standard-deviation output pointer, and an extra integer mode/hint value of 1. The dispatch table at `0x140dcf798` selects CPU-specific implementations. The inspected native implementation accumulates `sum(x)` and `sum(x*x)`, then writes:
+
+```text
+mean = sum(x) / n
+sample_variance = max((n*sum(x*x) - sum(x)^2) / (n*(n-1)), 0)
+sample_std = sqrt(sample_variance)
+```
+
+The second output is therefore the sample standard deviation (the `n-1` estimator). Helper `0x1408f3130` then applies `sqrt(n/(n-1)) / sample_std` when `sample_std > 1e-6`. This converts it to inverse population standard deviation:
+
+```text
+inverse_population_std = 1 / sqrt(max(mean(x*x) - mean(x)^2, 0))
+```
+
+If the sample standard deviation is at or below `1e-6`, the native code leaves that small value unchanged in the scale array. The independent `buildbarks_band_statistics()` implementation preserves this edge behavior. The exact IPP vendor symbol remains unidentified, but its statistical output contract is established from the selected machine-code implementation.
 
 ## 4. Relationship to PreciseBuild
 

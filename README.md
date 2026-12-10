@@ -35,7 +35,7 @@ See [AI_HANDOFF_PRECISE.md](docs/AI_HANDOFF_PRECISE.md) before changing the fing
 - src/similarity/precise_aggregation.py — recovered Precise 23-part / 12-slot reducers.
 - src/similarity/precise_slot_candidates.py — centered reference-window positive Pearson candidates for each 12-slot descriptor.
 - src/similarity/precise_window_stats.py — rolling mean-like and inverse-standard-deviation-like statistics.
-- src/similarity/buildbarks_bands.py — recovered BuildBarks frequency edges, 2048-bin partition, and per-band centered/scaled calculation.
+- src/similarity/buildbarks_bands.py — recovered BuildBarks frequency edges, 2048-bin partition, per-band mean/sample-std statistics, and centered/scaled calculation.
 - src/similarity/kernels/fft_correlation.cl — independent OpenCL C kernels.
 - docs/reverse-engineering-notes.md — binary and algorithm analysis.
 - docs/native-correlatepearson-math.md — recovered CorrelatePearson formula and evidence.

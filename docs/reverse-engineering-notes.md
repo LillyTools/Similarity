@@ -139,3 +139,11 @@ Helper 0x1408f06e0 produces rolling first and second moments, divides both by a 
 For M=300, the 12-slot wrapper selects a centered M-sample window from the reference stream at floor((reference_length-M)/2). It uses the reference mean/inverse-standard-deviation at that index and rolling search-side means/inverse-standard-deviations for every search position. The per-slot result is clamp((dot/M - mean_search*mean_reference)*inverse_std_search*inverse_std_reference,0,1). This is positive-only Pearson correlation. The reverse direction is computed separately and may have a different candidate count.
 
 The independent implementation is native_slot_pearson_candidates() in src/similarity/precise_slot_candidates.py. It supports injected raw dot_products so CPU/OpenCL FFT output can be reused. The twelve descriptor identities and exact mapping to BuildBarks bands are still unknown.
+
+## BuildBarks per-band statistic contract confirmed
+
+Native helper 0x140001e30 has a CPU-feature dispatch table at 0x140dcf798. The inspected selected implementation calculates the mean `sum(x)/n` and sample standard deviation `sqrt(max((n*sum(x*x)-sum(x)^2)/(n*(n-1)),0))`, writing the two values through the output pointers.
+
+The caller 0x1408f3130 checks sample_std > 1e-6 and then calculates `sqrt(n/(n-1))/sample_std`. This equals inverse population standard deviation. If sample_std <= 1e-6, the code leaves the small sample_std value unchanged in the scale array.
+
+The independent function `buildbarks_band_statistics()` in src/similarity/buildbarks_bands.py implements the same mean/sample-standard-deviation calculation and conversion, including the small-value fallback. The exact IPP symbol name is not identified; the output contract is supported by the inspected native implementation.
