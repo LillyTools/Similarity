@@ -285,6 +285,37 @@ The method name contains “Pearson”, but the native function does not simply 
 - `0x140a00cc4` → IEEE-754 classification wrapper.
 - Earlier in the function, the helper calls at `0x140001ad0`, `0x140001b60`, `0x140001bc0`, `0x140001bf0`, `0x140001c20`, and `0x140001fb0` should be mapped to their underlying vector operations before implementing the exact score.
 
+### 6.6 The 23-part wrapper: how A and B are produced
+
+Helper: `0x1409059a0–0x140905cba`.
+
+This is the function called from the `+0x28` branch of `CalculatePrecise`. More of its data flow is now mapped.
+
+**Observed partitioning:**
+
+- It reads two float-vector descriptors and calculates each vector length from `(end - begin) / 4`.
+- Each length is divided by 23 using an integer reciprocal-multiply sequence. This is equivalent to integer floor division by 23 for the non-negative vector lengths.
+- Let `L1 = floor(length1 / 23)` and `L2 = floor(length2 / 23)`.
+- It computes `candidateCount = L1 - L2 + 1`, allocates temporary and accumulation vectors of this length, then performs exactly 23 iterations.
+- On iteration `p`, it passes the corresponding `L1`-element and `L2`-element slices to `CorrelatePearson`.
+- After each call, it invokes two additional CPU-feature-dispatched vector helpers:
+  - `0x140001c80` receives the current per-part candidate vector, the common accumulation vector, and `candidateCount`.
+  - `0x140001cb0` receives the current per-part candidate vector, `candidateCount`, and a pointer to the next scalar slot in a 23-element output vector.
+- Source pointers advance by their respective per-part lengths on every iteration.
+
+**Observed creation of the two values used by CalculatePrecise:**
+
+1. The 23 values written by the per-iteration `0x140001cb0` calls are returned as a float vector. `CalculatePrecise` calls `0x140001fe0` with count 23 to calculate their arithmetic mean, named `B` in this report.
+2. After all 23 iterations, the wrapper calls `0x140001cb0` once more on the common accumulation vector, writing a separate scalar to the caller's output slot `A`.
+3. Immediately afterwards, it multiplies `A` by the float constant at `0x140d7b6b8`. The constant's bit pattern is `0x3d0ccccc`, which evaluates to approximately `0.034375000745`.
+
+**Interpretation boundary:**
+
+- The helper calls at `0x140001c80` and `0x140001cb0` are CPU-feature-dispatched routines. Their dispatch tables have been identified, but their exact mathematical semantics have not yet been safely named.
+- In particular, do not call the `0x140001c80` operation a sum/maximum/average until the selected implementation and data ordering are confirmed.
+- Do not call the `0x140001cb0` operation a max, mean, norm, or other named reduction yet. It produces one scalar from a candidate vector, but the reduction equation is still being investigated.
+- The known score formula therefore remains a formula in terms of the observable intermediate values `A` and `B`; the acoustic meaning of A and the 23 per-part values is not yet resolved.
+
 ## 7. CPU-dispatched arithmetic reduction helper
 
 The generic call at `0x140001fe0` is a dispatch stub:
@@ -358,4 +389,4 @@ The latest native disassembly establishes:
 - The `+0x20` path invokes `PrecisePrecalculate`, uses two 12-slot directional helper passes, and has a recovered scalar formula in terms of S1/S2 and M1/M2; the feature semantics of those intermediate values remain unknown.
 - The generic `0x140001fe0` call is a CPU/SIMD-dispatched arithmetic mean, not an unknown final scorer.
 
-**Status:** the native call graph and part of the final arithmetic are recovered. The exact feature semantics, the scalar A / 23 returned segment meanings, and the per-offset equation inside `CorrelatePearson` remain open. This is not yet a complete end-to-end Precise implementation.
+**Status:** the native call graph and part of the final arithmetic are recovered. The exact feature semantics, the scalar A / 23 returned segment meanings, the mathematical operations inside `0x140001c80` / `0x140001cb0`, and the per-offset equation inside `CorrelatePearson` remain open. This is not yet a complete end-to-end Precise implementation.
