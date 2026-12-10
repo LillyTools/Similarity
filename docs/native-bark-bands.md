@@ -66,6 +66,6 @@ This confirms that both stages have a twelve-item structure and that `BuildBarks
 
 ## 5. Independent implementation
 
-`src/similarity/buildbarks_bands.py` contains the independently authored frequency-edge table, integer conversion, twelve half-open bin intervals, and `correlate_buildbarks_bands()` for the observed per-band centered/scaled dot-product calculation. `tests/test_buildbarks_bands.py` checks the exact edge values, bin boundaries, interval widths, coverage, and representative centered/scaled per-band calculations.
+`src/similarity/buildbarks_bands.py` contains the independently authored frequency-edge table, twelve half-open bin intervals, `buildbarks_band_statistics()` for the recovered mean/sample-standard-deviation stage, and `correlate_buildbarks_bands()` for the per-band centered/scaled dot-product calculation. `tests/test_buildbarks_bands.py` checks the exact edge values, bin boundaries, interval widths, coverage, and representative centered/scaled per-band calculations.
 
 This module intentionally contains no copied vendor source and does not pretend to recreate the upstream spectrum builder or the complete BuildBarks statistic pipeline.
