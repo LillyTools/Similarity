@@ -103,7 +103,7 @@ These backends compute the same raw sliding cross-products in principle but do n
 - Exact internal FFT implementation and its normalization/scaling details.
 - Exact DFT buffer padding and correlation output offset for every mode.
 - Exact chunk overlap/advance parameters and edge handling in mode 3.
-- Meaning of the extra parameter in the auto metric.
+- Higher-level semantic label of the mode byte in the application.
 - Whether the other five CPU dispatch targets use the same DFT route.
 - Numerical parity of the native DFT output versus NumPy/SciPy and the independent OpenCL backend.
 

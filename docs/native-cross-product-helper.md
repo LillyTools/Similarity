@@ -65,20 +65,21 @@ This is `A * conjugate(B)`, not ordinary `A * B`. The packed DC/Nyquist endpoint
 
 ### 3.3 Direct-versus-transform selection
 
-The target reads a mode byte from the low byte of a caller-supplied option field. Mode values and the default heuristic route are visible in the branch structure. In mode 0, it computes an internal integer metric in r9d from the smaller of the two input lengths, the larger length, and an additional caller-supplied parameter:
+The target reads a mode byte from the low byte of a caller-supplied option field. Mode values and the default heuristic route are visible in the branch structure. In mode 0, it computes an integer metric in r9d. Caller analysis now resolves the previously unknown extra parameter: both CorrelatePearson and the 12-slot candidate helper pass `candidate_count = N-M+1` as this argument. The native formula is:
 
 ~~~text
-metric = trunc(min(lengthA, lengthB) * extra_parameter / max(lengthA, lengthB))
+candidate_count = N - M + 1
+metric = trunc(min(N,M) * candidate_count / max(N,M))
 ~~~
 
-It compares this value with 0x17f (383). The observed low-byte mode branches are:
+It compares this metric with 0x17f (383). The observed low-byte mode branches are:
 
 - mode 0: automatic path; metric <= 383 selects the direct AVX-512 routine, while metric > 383 selects the transform route;
 - mode 1: direct SIMD path;
 - mode 2: transform path;
 - mode 3: a separate tiled/chunked transform path.
 
-These are internal option values observed in this build, not user-facing setting names. The semantic meaning of the extra metric parameter has not been recovered, so do not rewrite the automatic heuristic as a plain `min(length) > 383` threshold.
+These are internal option values observed in this build, not user-facing setting names. The automatic route is not a plain `min(length) > 383` rule: it uses both the candidate count and the ratio of shorter to longer input lengths.
 
 The transform planner uses the full linear-correlation extent `N+M-1`, compares the longer and shorter lengths, and calculates power-of-two transform/workspace sizes. A strongly unbalanced case takes a tiled route with repeated transforms and chunk copies. The exact tile step, padding offsets, and boundary overlap policy are still being traced.
 
@@ -105,7 +106,7 @@ The CPU and OpenCL implementations are independent recreations of the mathematic
 ## 6. Remaining questions
 
 - Exact mathematical implementation of all dispatch targets, especially indices 0–4.
-- Exact meaning of the extra caller parameter and mode field used by target 5's direct/transform heuristic.
+- The meaning of the mode byte as a higher-level application option; the candidate-count argument and its metric formula are now resolved.
 - Exact transform implementation and scale/normalization conventions in the transform route.
 - Exact buffer layout and output-tail semantics for each target.
 - End-to-end native parity on controlled prepared feature arrays.

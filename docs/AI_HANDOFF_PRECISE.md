@@ -288,7 +288,7 @@ These are image/pixel preprocessing kernels, not proof of the audio fingerprint 
 
 - CPU cross-product target 0x14000dae0 has two strategies: a direct AVX-512 kernel that accumulates 16 adjacent sliding dot products at once, and a DFT route.
 - The DFT route transforms both inputs, multiplies the packed complex spectra as A*conjugate(B), then transforms the product and copies candidate outputs. The plan object has the signature `DFT` at object offset +0x38.
-- Internal mode bytes observed in this target: 0=automatic direct/DFT selection using `trunc(min(N,M)*extra/max(N,M))` against 383; 1=direct; 2=transform; 3=tiled/chunked transform. These are internal option values, not confirmed UI labels.
+- Internal mode bytes observed in this target: 0=automatic direct/DFT selection; 1=direct; 2=transform; 3=tiled/chunked transform. In automatic mode, the extra argument is confirmed to be candidate_count=N-M+1, so metric=trunc(min(N,M)*candidate_count/max(N,M)) is compared with 383. These are internal option values, not confirmed UI labels.
 - `fft_cross_correlation_sums_full()` is now an independent CPU reference for the full-length DFT equation and can feed `correlate_pearson_candidates(..., dot_products=...)`. The original embedded OpenCL path remains a fixed 512-point overlap-add algorithm.
 - See `native-dft-cross-correlation.md` for exact stages and unresolved buffer-alignment details.
 
