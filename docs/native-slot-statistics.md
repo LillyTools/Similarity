@@ -29,7 +29,7 @@ std_like[k] = sqrt(variance_like[k])
 inverse_std_like[k] = 1.0 / std_like[k]
 ~~~
 
-The outputs are strongly consistent with a rolling window mean and rolling inverse standard deviation. The divisor is window-length; its full argument provenance is not yet conclusively traced. The independent function therefore requires `normalization_divisor` explicitly and does not silently set it to `M` or `M/2`.
+The outputs are rolling window mean and rolling inverse standard deviation. The call chain confirms that the same M used for the N-M+1 candidate count is the divisor. In this executable, CalculatePrecise reads M=300 from global `0x140dd8028` and passes it through PrecisePrecalculate to `0x1408f06e0`.
 
 ## Independent implementation
 
@@ -39,7 +39,6 @@ The slot-side center and scale vectors are strongly consistent with the arrays p
 
 ## Remaining work
 
-- Trace the precise caller argument used as divisor `D`.
-- Trace the producers of the two scalar arrays supplied to each slot.
+- Confirm the exact descriptor-field names and the two scalar-array layout for all supported input combinations.
 - Confirm descriptor meanings and exact relationship of each slot to the feature builder.
 - Compare prepared arrays or scores with the original application's Precise API.

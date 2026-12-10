@@ -123,9 +123,9 @@ Do not claim that full Precise has been reconstructed until these upstream stage
 
 ## 9. Rolling statistics supplied to the 12-slot candidate stage
 
-`0x1408f06e0`, called by `PrecisePrecalculate` for each of twelve descriptors, builds rolling first- and second-moment arrays. It divides both by a caller-derived normalization divisor, subtracts mean-squared from mean-square, floors the variance-like value at `1e-6`, computes its square root, and then its reciprocal using numerator `1.0`.
+`0x1408f06e0`, called by `PrecisePrecalculate` for each of twelve descriptors, builds rolling first- and second-moment arrays. It divides both by the window length M=300, subtracts mean-squared from mean-square, floors the variance-like value at `1e-6`, computes its square root, and then its reciprocal using numerator `1.0`.
 
-The two vector operands in the per-slot candidate formula are strongly consistent with a rolling mean and inverse-standard-deviation vector. The template-side scalar operands are consistent with their corresponding mean and inverse-standard-deviation values, but their producer mapping still needs confirmation.
+The center vector is the rolling mean, and the scale vector is the rolling inverse standard deviation. The two scalar values are read from the counterpart prepared-statistics arrays at centered index floor((other_length - 300)/2), matching the aligned comparison window.
 
 The 12-slot candidate output is clamped to `[0,1]`, using the constant at `0x140d7b75c` (1.0). The adjacent constant at `0x140d7b760` is 1.0 and is not the clamp argument at this callsite. The CorrelatePearson candidate output is separately clamped to `[-1,1]`.
 

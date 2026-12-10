@@ -238,7 +238,7 @@ Helper: `0x1408effd0–0x1408f06df`, called once per descriptor slot by `0x1408f
 
 - The candidate count establishes that this slot helper also produces a sliding/offset-indexed result, just like `CorrelatePearson`.
 - The 12-slot wrapper `0x1408f13c0` then combines the current slot output into a common candidate accumulator and extracts a per-slot summary.
-- The helper's SIMD operation sequence is now recovered and documented in section 6.3.2. The semantic roles of its four center/scale operands are still unknown; do not rename them as means, variances, or inverse standard deviations until their producer functions are traced.
+- The helper's SIMD operation sequence is now recovered and documented in section 6.3.2. The vector-side center/scale operands are produced by `0x1408f06e0`: rolling mean and rolling inverse-standard-deviation arrays. The scalar pair is selected from the counterpart prepared-statistics arrays at centered index `floor((other_length - 300)/2)`. Descriptor labels remain unknown.
 
 ### 6.3.2 Recovered per-slot candidate SIMD sequence
 
@@ -276,7 +276,7 @@ Before the SIMD sequence, the helper calls `0x140001a10` with length/count data 
 1. `0x140001bc0` squares the descriptor feature vector.
 2. `0x140001bf0` calculates sums of the raw and squared arrays.
 3. Rolling loops update both sums using subtract-outgoing/add-incoming operations, unrolled four offsets at a time.
-4. `0x140001a70` divides both rolling arrays by a shared caller-derived divisor.
+4. `0x140001a70` divides both rolling arrays by the same window length M. In this executable, `CalculatePrecise` obtains M=300 from global `0x140dd8028` and forwards it to `PrecisePrecalculate`.
 5. The normalized first-moment vector is squared and subtracted from the normalized second-moment vector.
 6. The resulting variance-like vector is floored at `1e-6`.
 7. `0x140001c20` takes its square root.
@@ -284,7 +284,7 @@ Before the SIMD sequence, the helper calls `0x140001a10` with length/count data 
 
 Thus the produced pair is strongly consistent with a rolling mean/window-center vector and inverse-standard-deviation vector. The same window length M is used as the normalization divisor. In this executable, `CalculatePrecise` reads M=300 from global `0x140dd8028` and passes it to `PrecisePrecalculate`, which forwards it to `0x1408f06e0`. The two scalar statistics supplied to each per-slot operation are selected from paired prepared-statistics arrays at a center-aligned offset `(other_length - M) / 2`.
 
-The independent reference is `src/similarity/precise_window_stats.py`. It accepts `normalization_divisor` as an explicit argument rather than assuming it equals the window length.
+The independent reference is `src/similarity/precise_window_stats.py`. It uses `window_length` as the divisor, matching the native call. For this executable's Precise path, `window_length=300`.
 
 ### 6.4 Alternate `+0x20` path: recovered score combination
 
@@ -474,7 +474,7 @@ The latest native disassembly establishes:
 - `PreciseBuild` calls `BuildBarks` and post-processes twelve descriptor slots.
 - `CalculatePrecise` supports two alternate feature-data layouts, distinguished by object pointers at offsets `+0x28` and `+0x20`.
 - The `+0x28` path uses a 23-part `CorrelatePearson` helper. Each call constructs shifted-alignment vectors, applies a division/sanitizing/clamping pipeline, and writes outputs through buffers; a recovered final formula then combines helper scalar A and mean B.
-- The `+0x20` path invokes `PrecisePrecalculate`, uses two 12-slot directional helper passes, and has a recovered scalar formula in terms of S1/S2 and M1/M2. The per-slot candidate operation sequence is now known; its center/scale operand semantics remain unknown.
+- The `+0x20` path invokes `PrecisePrecalculate`, uses two 12-slot directional helper passes, and has a recovered scalar formula in terms of S1/S2 and M1/M2. The per-slot candidate operation sequence is now known and maps to rolling means and inverse standard deviations. The twelve descriptor labels remain unknown.
 - The generic `0x140001fe0` call is a CPU/SIMD-dispatched arithmetic mean, not an unknown final scorer.
 
 **Status:** the native call graph and part of the final arithmetic are recovered. The exact feature semantics, the scalar A / 23 partition meanings, the precise identity of the 12 descriptors, and the full PCM-to-feature path remain open. This is not yet a complete end-to-end Precise implementation.
