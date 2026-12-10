@@ -81,7 +81,7 @@ class OpenCLFFTAudioMatcher:
 
         The result contains len(signal)-len(template)+1 values. It can be
         passed to native_pearson.correlate_pearson_candidates(..., dot_products=)
-        to apply the recovered Pearson normalization and native [-1.0, 1.25] clamp.
+        to apply the recovered Pearson normalization and native [-1.0, 1.0] clamp.
         This method returns only the cross-product stage, not normalized scores.
         """
         cl = self.cl

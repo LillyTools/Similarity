@@ -66,3 +66,14 @@ def test_non_finite_candidates_are_rejected():
     values[0, 0] = np.nan
     with pytest.raises(ValueError):
         precise_23_part_score(values)
+
+
+def test_12_slot_directions_can_have_different_candidate_counts():
+    forward = np.zeros((12, 5), dtype=np.float32)
+    reverse = np.zeros((12, 9), dtype=np.float32)
+    forward[:, 2] = 1.0
+    reverse[:, 6] = 1.0
+    result = precise_12_slot_bidirectional_score(forward, reverse)
+    assert result.forward.aligned_average_peak == pytest.approx(1.0)
+    assert result.reverse.aligned_average_peak == pytest.approx(1.0)
+    assert result.score == pytest.approx(1.0)

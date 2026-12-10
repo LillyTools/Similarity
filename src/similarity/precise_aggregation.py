@@ -110,10 +110,10 @@ def precise_12_slot_bidirectional_score(
 ) -> Precise12Result:
     """Apply recovered bidirectional 12-slot aggregation and score formula.
 
-    Each input shape is (12, candidate_count). For each direction, the native
-    path adds all 12 candidate vectors elementwise, takes the maximum of that
-    accumulated vector and divides it by 12. It also calculates the mean of
-    the 12 individual vector maxima.
+    Each input has shape (12, candidate_count). Forward and reverse candidate
+    counts may differ when the two feature streams have different lengths.
+    The native wrapper reduces each direction independently to scalar metrics,
+    then combines those scalars; it does not align the two candidate arrays.
 
     Let S1/S2 be aligned-average peaks and M1/M2 be means of per-slot maxima.
     score = clamp(0.5 * max(S1 + S2, 0) ** 2 / (M1 + M2), 0, 1)
@@ -121,9 +121,6 @@ def precise_12_slot_bidirectional_score(
     """
     forward = _candidate_matrix(forward_candidate_scores, PRECISE_12_SLOTS, "forward_candidate_scores")
     reverse = _candidate_matrix(reverse_candidate_scores, PRECISE_12_SLOTS, "reverse_candidate_scores")
-    if forward.shape[1] != reverse.shape[1]:
-        raise ValueError("forward and reverse must have equal candidate counts")
-
     f = _direction_metrics(forward, PRECISE_12_SLOTS)
     r = _direction_metrics(reverse, PRECISE_12_SLOTS)
     numerator = np.float32(max(

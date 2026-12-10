@@ -5,7 +5,7 @@ from .fft_correlation import fft_cross_correlation_sums, fft_normalized_cross_co
 from .opencl_fft_audio import OpenCLFFTAudioMatcher
 from .native_pearson import correlate_pearson_candidates
 from .precise_aggregation import precise_12_slot_bidirectional_score, precise_23_part_score
-from .precise_slot_candidates import compose_precise_slot_candidates
+from .precise_slot_candidates import compose_precise_slot_candidates, native_slot_pearson_candidates
 from .precise_window_stats import SlidingFeatureStatistics, prepare_sliding_feature_statistics
 from .buildbarks_bands import BuildBarksBand, BuildBarksBandStatistics, BUILD_BARKS_BANDS, buildbarks_bands, buildbarks_frequency_to_bin, buildbarks_band_statistics, correlate_buildbarks_bands
 
@@ -20,6 +20,7 @@ __all__ = [
     "precise_12_slot_bidirectional_score",
     "precise_23_part_score",
     "compose_precise_slot_candidates",
+    "native_slot_pearson_candidates",
     "SlidingFeatureStatistics",
     "prepare_sliding_feature_statistics",
     "BuildBarksBand",
