@@ -65,3 +65,54 @@ def buildbarks_bands() -> tuple[BuildBarksBand, ...]:
 
 
 BUILD_BARKS_BANDS = buildbarks_bands()
+
+
+def _validated_band_vector(values, name: str, expected_size: int):
+    import numpy as np
+    array = np.asarray(values, dtype=np.float32)
+    if array.ndim != 1 or array.size != expected_size:
+        raise ValueError(f'{name} must contain exactly {expected_size} values')
+    if not np.isfinite(array).all():
+        raise ValueError(f'{name} must contain only finite values')
+    return np.ascontiguousarray(array)
+
+
+def correlate_buildbarks_bands(
+    data_bins,
+    template_bins,
+    data_band_means,
+    template_band_means,
+    data_band_scales,
+    template_band_scales,
+):
+    """Calculate one centered/scaled dot-product value for each band.
+
+    For band b:
+        value[b] = (dot(data_slice, template_slice) / bin_count
+                    - data_mean[b] * template_mean[b])
+                   * data_scale[b] * template_scale[b]
+
+    This is the operation order observed in BuildBarks after its per-band
+    cross-product helper. It does not build the input spectrum or calculate
+    the per-band statistics; those six arrays are supplied by the caller.
+    The native callsite appends the twelve scalar outputs without a clamp.
+    """
+    import numpy as np
+    bins = _validated_band_vector(data_bins, 'data_bins', BUILD_BARKS_BIN_COUNT)
+    template = _validated_band_vector(template_bins, 'template_bins', BUILD_BARKS_BIN_COUNT)
+    count = len(BUILD_BARKS_BANDS)
+    mean_a = _validated_band_vector(data_band_means, 'data_band_means', count)
+    mean_b = _validated_band_vector(template_band_means, 'template_band_means', count)
+    scale_a = _validated_band_vector(data_band_scales, 'data_band_scales', count)
+    scale_b = _validated_band_vector(template_band_scales, 'template_band_scales', count)
+    result = np.empty(count, dtype=np.float32)
+    for band in BUILD_BARKS_BANDS:
+        width = np.float32(band.bin_count)
+        dot = np.float32(np.dot(bins[band.start_bin:band.stop_bin], template[band.start_bin:band.stop_bin]))
+        centered = np.float32(
+            np.float32(dot / width) - np.float32(mean_a[band.index] * mean_b[band.index])
+        )
+        result[band.index] = np.float32(
+            np.float32(centered * scale_a[band.index]) * scale_b[band.index]
+        )
+    return result

@@ -3,6 +3,7 @@ import pytest
 from similarity.buildbarks_bands import (
     BUILD_BARKS_BANDS,
     BUILD_BARKS_UPPER_EDGES_HZ,
+    correlate_buildbarks_bands,
     buildbarks_frequency_to_bin,
 )
 
@@ -43,3 +44,29 @@ def test_frequency_edge_bounds_are_checked():
         buildbarks_frequency_to_bin(11026)
     with pytest.raises(TypeError):
         buildbarks_frequency_to_bin(200.0)
+
+
+def test_per_band_centered_scaled_dot_product():
+    import numpy as np
+    values = np.ones(2048, dtype=np.float32)
+    means = np.zeros(12, dtype=np.float32)
+    scales = np.ones(12, dtype=np.float32)
+    result = correlate_buildbarks_bands(values, values, means, means, scales, scales)
+    np.testing.assert_allclose(result, np.ones(12, dtype=np.float32), atol=1e-6)
+
+
+def test_per_band_centering_removes_constant_component():
+    import numpy as np
+    data = np.full(2048, 3.0, dtype=np.float32)
+    template = np.full(2048, 2.0, dtype=np.float32)
+    mean_a = np.full(12, 3.0, dtype=np.float32)
+    mean_b = np.full(12, 2.0, dtype=np.float32)
+    scales = np.ones(12, dtype=np.float32)
+    result = correlate_buildbarks_bands(data, template, mean_a, mean_b, scales, scales)
+    np.testing.assert_allclose(result, np.zeros(12, dtype=np.float32), atol=1e-6)
+
+
+def test_per_band_statistics_require_twelve_values():
+    import numpy as np
+    with pytest.raises(ValueError):
+        correlate_buildbarks_bands(np.ones(2048), np.ones(2048), np.zeros(11), np.zeros(12), np.ones(12), np.ones(12))
