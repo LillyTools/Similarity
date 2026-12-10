@@ -98,3 +98,19 @@ def test_native_upper_bound_is_one():
     deliberately_large_dot = np.array([1000.0], dtype=np.float64)
     score = correlate_pearson_candidates(data, template, dot_products=deliberately_large_dot)
     assert score[0] == pytest.approx(1.0)
+
+
+
+def test_auto_pearson_pipeline_uses_tiled_route():
+    from similarity.native_pearson import correlate_pearson_candidates_auto
+
+    rng = np.random.default_rng(9112)
+    template = rng.normal(size=1000).astype(np.float32)
+    data = rng.normal(size=6000).astype(np.float32)
+    data[2317:2317 + template.size] = template
+
+    scores, plan = correlate_pearson_candidates_auto(data, template)
+    assert plan.strategy == "tiled_dft"
+    assert plan.fft_size == 2048
+    assert int(np.argmax(scores)) == 2317
+    assert scores[2317] == pytest.approx(1.0, abs=3e-5)
