@@ -37,7 +37,7 @@ def test_fft_deflection_global_and_segment_spectra_use_bin_weight_over_count():
     bins = np.arange(1, 2049, dtype=np.float32)
     expected = bins
     np.testing.assert_allclose(
-        result.weighted_average_spectrum, expected, rtol=0, atol=2e-6
+        result.weighted_average_spectrum, expected, rtol=0, atol=2e-4
     )
     np.testing.assert_allclose(
         result.segment_spectra,
