@@ -2,7 +2,8 @@
 
 The module starts from already-built 1024-bin spectral frames. It does not
 recreate PCM decoding, the native cache payload, the spectrum/frame producer,
-or the later per-band vector finalizer in 0x140905cc0.
+or the native CFFT window/FFT plan. It can now also accept complex FFT outputs
+through the helpers documented below.
 """
 from __future__ import annotations
 
@@ -180,9 +181,9 @@ def prepare_correlogram_feature_vector(spectrum_frames: np.ndarray) -> np.ndarra
     per-segment min/max normalization, and the native uint8 quantization plus
     byte-to-float widening performed before CalculatePrecise comparison.
 
-    Input frames must already be the cached 1024-bin spectrum frames. PCM
-    decoding, cache entry generation, and the preceding spectrum transform
-    remain outside this function.
+    Input frames must already be the 1024-bin positive-frequency magnitudes
+    with DC omitted. PCM decoding, CFFT window application, and the preceding
+    forward FFT remain outside this function.
     """
     raw_rows = correlate_adjacent_spectrum_frames(spectrum_frames)
     quantized = finalize_correlogram_feature_rows(raw_rows)
@@ -198,10 +199,41 @@ def compare_correlogram_spectrum_frames(
     Each side is converted into the native-style 23-row quantized feature
     vector, then passed to compare_prepared_23_part_features(). The returned
     result is the recovered 23-part Pearson aggregation. This still begins
-    after the unknown PCM/cache/spectrum-frame producer.
+    after the upstream PCM/window/FFT stage.
     """
     from .precise_prepared_comparison import compare_prepared_23_part_features
 
     first = prepare_correlogram_feature_vector(first_frames)
     second = prepare_correlogram_feature_vector(second_frames)
+    return compare_prepared_23_part_features(first, second)
+
+
+
+def prepare_correlogram_feature_vector_from_fft(fft_output: np.ndarray) -> np.ndarray:
+    """Prepare the +0x28 feature vector from complex 2048-point FFT outputs.
+
+    Input is the complex CFFT::Forward output in either NumPy complex layout or
+    native interleaved (..., 1025, 2) real/imag layout. CFFT::Magnitude is
+    applied, the DC bin is omitted, and the existing 23-band correlation and
+    byte finalization stages are run.
+    """
+    from .fft_magnitude import correlogram_magnitude_frames
+
+    magnitudes = correlogram_magnitude_frames(fft_output)
+    return prepare_correlogram_feature_vector(magnitudes)
+
+
+def compare_correlogram_fft_frames(
+    first_fft_output: np.ndarray,
+    second_fft_output: np.ndarray,
+):
+    """Compare two sets of complex 2048-point FFT frames through +0x28.
+
+    This consumes CFFT::Forward outputs; it does not decode PCM, apply the
+    native time-domain window, or calculate the forward FFT itself.
+    """
+    from .precise_prepared_comparison import compare_prepared_23_part_features
+
+    first = prepare_correlogram_feature_vector_from_fft(first_fft_output)
+    second = prepare_correlogram_feature_vector_from_fft(second_fft_output)
     return compare_prepared_23_part_features(first, second)
