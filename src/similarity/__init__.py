@@ -20,6 +20,17 @@ from .precise_prepared_comparison import (
     compare_prepared_12_slot_features,
     compare_prepared_23_part_features,
 )
+from .correlogram_bands import (
+    CorrelogramBand,
+    CORRELOGRAM_BANDS,
+    CORRELOGRAM_UPPER_EDGES_HZ,
+    correlogram_bands,
+    correlogram_frequency_to_bin,
+    correlate_adjacent_spectrum_frames,
+    finalize_correlogram_feature_rows,
+    prepare_correlogram_feature_vector,
+    compare_correlogram_spectrum_frames,
+)
 from .buildbarks_bands import (
     BuildBarksBand,
     BuildBarksBandStatistics,
@@ -53,6 +64,15 @@ __all__ = [
     "Prepared23Comparison",
     "compare_prepared_12_slot_features",
     "compare_prepared_23_part_features",
+    "CorrelogramBand",
+    "CORRELOGRAM_BANDS",
+    "CORRELOGRAM_UPPER_EDGES_HZ",
+    "correlogram_bands",
+    "correlogram_frequency_to_bin",
+    "correlate_adjacent_spectrum_frames",
+    "finalize_correlogram_feature_rows",
+    "prepare_correlogram_feature_vector",
+    "compare_correlogram_spectrum_frames",
     "BuildBarksBand",
     "BuildBarksBandStatistics",
     "buildbarks_band_statistics",
