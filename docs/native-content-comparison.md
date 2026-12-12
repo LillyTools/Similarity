@@ -120,3 +120,40 @@ float32 for the native score combination. It does not promise bit-identical
 results to the binary's CPU-dispatched IPP paths. It also does not yet include
 the separate cache lookup/reuse and app-level gating semantics beyond the
 observed flag bit at this callsite.
+
+
+## 6. Joined decoded-PCM reference pipeline
+
+The repository now connects the LoadSound PCM preparation stage to the three
+feature vectors consumed by this comparator.
+
+`prepare_loadsound_pcm_stream()` in
+`src/similarity/audio_input_conversion.py` converts externally decoded PCM to
+float32 mono, resamples to the requested target rate, and applies the
+activity-start selection. Its output is shared by the Content and Precise
+reference pipelines.
+
+`prepare_content_features_from_pcm()` in
+`src/similarity/content_features.py` then creates:
+
+- `global_spectrum`: the 2048-value weighted global spectrum from
+  CalculateFFTDeflection;
+- `skeleton`: the 100-value waveform-moment descriptor from CalculateSkeleton;
+- `deflection`: the ten adjacent temporal-segment Pearson values from
+  CalculateFFTDeflection.
+
+`compare_content_pcm()` prepares both PCM inputs and feeds those three
+vectors to `compare_content_features()`. It accepts different source PCM
+formats, channel layouts, and source rates on the two sides, provided they
+are both converted to the same target rate.
+
+This is now a joined LoadSound-to-CompareFile mathematical reference. It does
+not decode compressed audio files or reproduce the companion decoder process,
+vendor FFT/IPP low bits, cache lookup/reuse, or application-level minimum
+track-duration gating.
+
+The regression tests in `tests/test_content_features.py` cover the output
+array contract, identical-input score, exact activity-start trimming,
+integer-ratio resampling, target-rate consistency, and insufficient post-trim
+input. Together with the upstream feature and comparison tests, they verify
+the independent PCM pipeline on Python 3.10 and 3.12.
