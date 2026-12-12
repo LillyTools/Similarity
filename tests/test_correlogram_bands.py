@@ -140,3 +140,35 @@ def test_compare_correlogram_spectrum_frames_returns_recovered_23_part_result():
 
     assert result.candidate_scores.shape == (23, 1)
     assert result.score == pytest.approx(1.0, abs=2e-6)
+
+
+
+def test_correlogram_pipeline_accepts_complex_fft_frames():
+    from similarity.correlogram_bands import (
+        prepare_correlogram_feature_vector,
+        prepare_correlogram_feature_vector_from_fft,
+    )
+
+    rng = np.random.default_rng(23005)
+    complex_frames = (
+        rng.normal(size=(7, 1025)) + 1j * rng.normal(size=(7, 1025))
+    ).astype(np.complex64)
+    magnitudes = np.sqrt(
+        complex_frames.real * complex_frames.real
+        + complex_frames.imag * complex_frames.imag
+    ).astype(np.float32)
+    expected = prepare_correlogram_feature_vector(magnitudes[:, 1:])
+    actual = prepare_correlogram_feature_vector_from_fft(complex_frames)
+    np.testing.assert_array_equal(actual, expected)
+
+
+def test_compare_complex_fft_frames_identical_input_scores_one():
+    from similarity.correlogram_bands import compare_correlogram_fft_frames
+
+    rng = np.random.default_rng(23006)
+    frames = (
+        rng.normal(size=(8, 1025)) + 1j * rng.normal(size=(8, 1025))
+    ).astype(np.complex64)
+    result = compare_correlogram_fft_frames(frames, frames.copy())
+    assert result.candidate_scores.shape == (23, 1)
+    assert result.score == pytest.approx(1.0, abs=2e-6)
