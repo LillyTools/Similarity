@@ -243,6 +243,15 @@ already establishes the fixed-buffer offsets and the source-to-slot copies.
 The other three source strings are now traced to the fixed-size
 `CAudioDecoder::GetInfo` response consumed by `InnerPrepareFile`.
 
+The client-side `CAudioDecoder::GetInfo` implementation at
+`0x1408b92b0` confirms why semantic labels cannot be recovered from this
+binary alone. It sends the GetInfo request through the decoder command
+channel, checks the returned response type, reads the response status, and
+then asks the stream reader `0x1408bfa30` to copy exactly `0x60c` bytes
+into the caller-provided buffer. It does not parse the three text buffers or
+assign field names to them. The companion process is responsible for
+constructing the response payload.
+
 The main executable requests a `0x60c`-byte payload at callsite
 `0x1408feac6`. It reads three text buffers, each with a 0x200-byte stride:
 
