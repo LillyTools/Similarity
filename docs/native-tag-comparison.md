@@ -24,9 +24,10 @@ at outer offset `+0x10`. It contains four MSVC-style wide-string objects at
 
 The helper checks capacity against 8 and chooses either inline storage or
 the heap pointer. It compares elements using 16-bit word loads, establishing
-UTF-16 code units. The four slot names are proven by the 0x20-byte stride,
-but their semantic labels (filename/title/artist/album/etc.) have not yet
-been mapped from the producer. Keep neutral names for now.
+UTF-16 code units. The four slot offsets are proven by the 0x20-byte stride. The producer
+`0x1408f9b90` now establishes that slot +0x08 is the filename stem without
+the final extension. The other three slots retain neutral names because
+their source-record fields have not yet been mapped to semantic properties.
 
 ## 3. Scalar string similarity — helper 0x1408f9940
 
@@ -121,9 +122,10 @@ A zero active-weight sum yields zero. Constants are float32 0.15 at
   handling, swaps, fallbacks, active weights, and invalid inputs.
 
 The reference reproduces the observed comparison structure but not native
-loop scheduling or exact low-bit floating-point behavior. The four field
-names and higher-level rules controlling which values are populated remain
-unknown.
+loop scheduling or exact low-bit floating-point behavior. Slot +0x08 is now
+identified as the filename stem. The identities of slots +0x28, +0x48, and
++0x68 remain unknown; their weights, cross-pairing, and filename fallback
+rules are recovered.
 
 
 ## 6. Producer-side metadata path — what is and is not mapped
