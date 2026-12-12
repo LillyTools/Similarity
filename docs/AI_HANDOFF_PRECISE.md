@@ -1301,3 +1301,38 @@ https://github.com/LillyTools/Similarity/actions/runs/48959555752
 completed successfully with **230 passed** on Python 3.10 and Python 3.12.
 This covers the Tags producer tests as well as the existing sequence and
 aggregation tests.
+
+
+## 5V. Tags GetInfo buffer-to-slot mapping (2026-12-12)
+
+The Tags source-to-slot order is now traced through the
+`CAudioDecoder::GetInfo` payload consumed in `InnerPrepareFile`.
+
+The main executable requests a `0x60c)-byte payload at `0x1408feac6`.
+Its three 0x200-byte text buffers are copied as follows:
+
+- GetInfo `+0x20c` -> source record `+0x28` -> Tags inner `+0x28`;
+- GetInfo `+0x40c` -> source record `+0x48` -> Tags inner `+0x48`;
+- GetInfo `+0x0c` -> source record `+0x68` -> Tags inner `+0x68`.
+
+The separate filename producer `0x1408f9b90` derives Tags inner
+`+0x08) from the source record's Windows path, stripping the directory
+and final extension. It copies source offsets +0x28/+0x48/+0x68 unchanged
+into the corresponding three Tags string slots.
+
+Thus the fixed buffer offsets and source-to-slot order are
+**binary-observed**. The most consistent semantic interpretation is that
+GetInfo strings are Title, Artist, Album, giving the likely Tags mapping:
+
+- `+0x08`: filename stem, weight 0.15;
+- `+0x28`: artist, weight 0.30;
+- `+0x48`: album, weight 0.15;
+- `+0x68`: title, weight 0.40.
+
+This remains a **high-confidence inference**, not a proven companion ABI:
+the helper process that creates the GetInfo block was not supplied, and the
+main executable treats the three 0x200-byte buffers as opaque strings. Do not
+rename the neutral fields in `TagTextFields` to title/artist/album until a
+companion trace or controlled original-app test confirms that order.
+
+Full offsets and caveats are in [native-tag-comparison.md](native-tag-comparison.md).
