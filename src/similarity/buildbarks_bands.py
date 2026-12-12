@@ -366,3 +366,57 @@ def compare_buildbarks_sample_streams(first_samples, second_samples):
     first_frames = precise_build_magnitude_frames_from_samples(first_samples)
     second_frames = precise_build_magnitude_frames_from_samples(second_samples)
     return compare_buildbarks_spectrum_frames(first_frames, second_frames)
+
+
+
+def prepare_buildbarks_precalculated_slots(
+    magnitude_frames,
+    *,
+    window_length=300,
+):
+    """Build +0x20 byte descriptors and execute PrecisePrecalculate on them."""
+    from .precise_precalculate import prepare_precise_precalculate_slots
+
+    byte_slots = prepare_buildbarks_feature_slots(magnitude_frames)
+    return prepare_precise_precalculate_slots(
+        byte_slots,
+        window_length=window_length,
+    )
+
+
+def compare_buildbarks_precalculated_spectrum_frames(
+    first_magnitude_frames,
+    second_magnitude_frames,
+    *,
+    window_length=300,
+):
+    """Compare two spectrum-frame streams through the explicit native prep step."""
+    from .precise_precalculate import compare_precise_precalculated_slots
+
+    first = prepare_buildbarks_precalculated_slots(
+        first_magnitude_frames,
+        window_length=window_length,
+    )
+    second = prepare_buildbarks_precalculated_slots(
+        second_magnitude_frames,
+        window_length=window_length,
+    )
+    return compare_precise_precalculated_slots(first, second)
+
+
+def compare_buildbarks_precalculated_sample_streams(
+    first_samples,
+    second_samples,
+    *,
+    window_length=300,
+):
+    """Compare decoded mono streams through BuildBarks and PrecisePrecalculate."""
+    from .fft_magnitude import precise_build_magnitude_frames_from_samples
+
+    first_frames = precise_build_magnitude_frames_from_samples(first_samples)
+    second_frames = precise_build_magnitude_frames_from_samples(second_samples)
+    return compare_buildbarks_precalculated_spectrum_frames(
+        first_frames,
+        second_frames,
+        window_length=window_length,
+    )
