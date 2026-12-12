@@ -1,0 +1,104 @@
+"""Reference for the four-field UTF-16 tag comparison in CompareFile."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+import numpy as np
+
+from .sequence_similarity import native_uint16_sequence_similarity, utf16le_code_units
+
+TAG_FIELD_WEIGHTS = (
+    np.float32(0.15),
+    np.float32(0.30),
+    np.float32(0.15),
+    np.float32(0.40),
+)
+
+
+@dataclass(frozen=True, slots=True)
+class TagTextFields:
+    """Four native wide-string fields; semantic labels are not yet recovered."""
+    field_08: str
+    field_28: str
+    field_48: str
+    field_68: str
+
+    def code_units(self):
+        return (
+            utf16le_code_units(self.field_08),
+            utf16le_code_units(self.field_28),
+            utf16le_code_units(self.field_48),
+            utf16le_code_units(self.field_68),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class TagComparison:
+    score: np.float32
+    components: tuple[np.float32, np.float32, np.float32, np.float32]
+    active_weights: tuple[np.float32, np.float32, np.float32, np.float32]
+
+
+def compare_tag_text_fields(first: TagTextFields, second: TagTextFields) -> TagComparison:
+    """Mirror the four-string aggregation in native helper 0x140906730.
+
+    Fields are at offsets +0x08, +0x28, +0x48, and +0x68. The two middle
+    matching candidates compare fields +0x68 and +0x28 both normally and
+    crossed. Crossed pairing is selected only when BOTH crossed scores exceed
+    their corresponding same-field scores. Missing-field fallbacks compare
+    +0x08 against the present counterpart at +0x68 or +0x28.
+
+    Components are returned in order: +0x08/+0x08 (weight .15),
+    chosen +0x28/+0x68 pair (weight .30/.40), +0x48/+0x48 (weight .15).
+    The +0x28 and +0x68 components are separately retained. Active weights
+    depend on a non-zero score or both source strings being non-empty.
+    """
+    if not isinstance(first, TagTextFields) or not isinstance(second, TagTextFields):
+        raise TypeError("first and second must be TagTextFields")
+
+    a0, a1, a2, a3 = first.code_units()
+    b0, b1, b2, b3 = second.code_units()
+
+    s68_68 = native_uint16_sequence_similarity(a3, b3)
+    s28_28 = native_uint16_sequence_similarity(a1, b1)
+    s68_28 = native_uint16_sequence_similarity(a3, b1)
+    s28_68 = native_uint16_sequence_similarity(a1, b3)
+
+    if s68_28 > s68_68 and s28_68 > s28_28:
+        s68_68, s28_28 = s68_28, s28_68
+
+    if a3.size == 0 and b3.size > 0:
+        s68_68 = np.float32(max(float(s68_68), float(native_uint16_sequence_similarity(a0, b3))))
+    if b3.size == 0 and a3.size > 0:
+        s68_68 = np.float32(max(float(s68_68), float(native_uint16_sequence_similarity(b0, a3))))
+
+    if a1.size == 0 and b1.size > 0:
+        s28_28 = np.float32(max(float(s28_28), float(native_uint16_sequence_similarity(a0, b1))))
+    if b1.size == 0 and a1.size > 0:
+        s28_28 = np.float32(max(float(s28_28), float(native_uint16_sequence_similarity(b0, a1))))
+
+    s08_08 = native_uint16_sequence_similarity(a0, b0)
+    s48_48 = native_uint16_sequence_similarity(a2, b2)
+    components = (
+        np.float32(s08_08),
+        np.float32(s28_28),
+        np.float32(s48_48),
+        np.float32(s68_68),
+    )
+
+    active_weights = (
+        np.float32(TAG_FIELD_WEIGHTS[0] if (s08_08 != 0 or (a0.size and b0.size)) else 0.0),
+        np.float32(TAG_FIELD_WEIGHTS[1] if (s28_28 != 0 or (a1.size and b1.size)) else 0.0),
+        np.float32(TAG_FIELD_WEIGHTS[2] if (s48_48 != 0 or (a2.size and b2.size)) else 0.0),
+        np.float32(TAG_FIELD_WEIGHTS[3] if (s68_68 != 0 or (a3.size and b3.size)) else 0.0),
+    )
+
+    numerator = np.float32(0.0)
+    denominator = np.float32(0.0)
+    for value, weight in zip(components, active_weights, strict=True):
+        if weight:
+            numerator = np.float32(numerator + np.float32(value * weight))
+            denominator = np.float32(denominator + weight)
+
+    score = np.float32(0.0) if denominator == 0 else np.float32(numerator / denominator)
+    score = np.float32(min(float(score), 1.0))
+    return TagComparison(score, components, active_weights)
