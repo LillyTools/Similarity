@@ -479,10 +479,45 @@ For the recovered PreciseBuild input path:
 | Activity trim/selection | strongest qualifying half-second rise, with fallback | High for thresholds, rolling windows, stop distance, and offsets |
 | Bit-level parity | unknown | Decoder, arithmetic dispatch, and vendor implementation not fully reproduced |
 
-The independent APIs still accept already-decoded sample arrays. They do not
-claim to decode MP3/FLAC/WAV files or reproduce each codec's decoder behavior.
+## 8. Shared PCM stream API and feature-pipeline integration
 
-## 8. Next investigations
+The implementation now exposes `prepare_loadsound_pcm_stream()` in
+`src/similarity/audio_input_conversion.py`. It accepts decoded PCM (flat
+interleaved samples or a frame/channel matrix) plus source format, channel
+layout, and sample rate. It runs the recovered source-to-float32-mono
+conversion, selects the integer-ratio or fractional-phase resampler, and
+optionally applies the activity-start offset.
+
+It returns a `LoadSoundMonoStream` record containing:
+
+- `samples`: the float32 mono stream after resampling and optional trimming;
+- `source_frame_count`: number of decoded input frames;
+- `converted_sample_count`: target-rate sample count before activity trim;
+- `activity_start_offset`: selected sample offset, or zero when disabled;
+- `target_sample_rate`: requested output rate.
+
+Both high-level mathematical pipelines use this same helper:
+
+- `src/similarity/content_features.py`: creates the 2048-bin global weighted
+  spectrum, 100-value Skeleton descriptor, and ten-value FFTDeflection
+  descriptor, then exposes `compare_content_pcm()`.
+- `src/similarity/precise_features.py`: creates 4096/2048 CFFT magnitude
+  frames, twelve BuildBarks byte descriptors, and the native-style
+  PrecisePrecalculate rolling statistics, then exposes `compare_precise_pcm()`.
+
+These entry points start from PCM already returned by an external decoder.
+They do not open MP3/FLAC/WAV files, spawn the companion decoder process, or
+claim codec-level or vendor FFT/IPP bit parity.
+
+The default Precise comparison window is 300. Since BuildBarks emits N-7
+descriptor values from N CFFT magnitude frames, each descriptor must contain
+at least 300 values before PrecisePrecalculate. With 4096-point FFTs and a
+2048-sample hop, that requires at least 307 magnitude frames, or 630784
+post-trim input samples (approximately 28.6 seconds at 22050 samples/s).
+This is the native feature-window requirement, not the separate public
+application minimum-track-duration rule.
+
+## 9. Next investigations
 
 1. Inspect the companion executable (application basename plus `_log.exe`)
    to recover extension matching, backend priority, failed-open fallback,
@@ -491,10 +526,11 @@ claim to decode MP3/FLAC/WAV files or reproduce each codec's decoder behavior.
    against the original application.
 3. Compare the recovered activity-start offset against controlled test files
    and determine whether the signed-value fallback is intentional.
-4. Compare decoded float sample arrays against the original application's
-   scripting API or another legitimate reference-oracle route before
-   claiming end-to-end parity.
-5. Continue the separate `CalculateFFTDeflection` path.
+4. Compare decoded float sample arrays and generated Content/Precise features
+   against the original application's scripting API before claiming
+   end-to-end score parity.
+5. Validate remaining `CalculateFFTDeflection`, Skeleton, and BuildBarks
+   low-bit differences against controlled oracle results.
 
 ## Evidence boundaries
 
