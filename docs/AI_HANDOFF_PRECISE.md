@@ -292,7 +292,7 @@ Confirmed findings:
 
 - CalculateSkeleton computes bucketed population standard deviation, capped at 661,500 input floats, with at least 100 output elements.
 - BuildBarks has twelve frequency-band upper edges: 200, 400, 630, 920, 1270, 1720, 2320, 3150, 4400, 6400, 9500, and 11025 Hz. The exact mapping of each Precise descriptor to a band remains unproven.
-- PreciseBuild uses 4096-float cache windows, advances by 2048 floats, and subsequently processes twelve descriptors. The cache-generation path remains unknown.
+- PreciseBuild calls CFFT::Init/Forward with N=4096, advances input by 2048 floats, obtains 2049 magnitudes, drops DC, and then processes twelve descriptors.
 - CorrelatePearson calculates N-M+1 Pearson candidates, replaces non-finite results with zero, and clamps to [-1,1].
 - The 12-slot path uses M=300 rolling means/inverse standard deviations and creates positive Pearson candidates clamped to [0,1].
 - The 23-part and bidirectional 12-slot add/max reducers are implemented in precise_aggregation.py.
@@ -307,7 +307,7 @@ Still unresolved:
 - Native DFT backend identity and exact interpretation of plan fields.
 - Exact native tiled chunk advance, padding, overlap and tail handling.
 - Exact upstream candidate transform in the twelve-slot path and the semantic mapping of twelve descriptors.
-- Full PCM decoding/canonicalization, cache generation, and end-to-end Precise score parity.
+- Full PCM decoding/canonicalization, exact CFFT window coefficients, and end-to-end Precise score parity.
 - Actual OpenCL device execution and performance.
 
 Do not infer that the native transform is a named third-party FFT library. Do not equate the 12 descriptors with the 12 Bark bands without tracing their data pointers.
@@ -498,7 +498,7 @@ test suite in a project checkout, and no GitHub Actions status was reported
 for the integration commits.
 
 Next work remains focused on the upstream producer path: resolve
-`CalculateCorrelogram`, `CalculateFFTDeflection`, cache population, and the
+`CalculateCorrelogram`, `CalculateFFTDeflection`, CFFT window coefficients and PCM decode, and the
 twelve descriptor pointer mapping before attempting a PCM-to-feature builder.
 
 
@@ -526,8 +526,8 @@ The independent module `src/similarity/correlogram_bands.py` now includes
 `finalize_correlogram_feature_rows()`,
 `prepare_correlogram_feature_vector()`, and
 `compare_correlogram_spectrum_frames()`. These complete the analyzed
-CalculateCorrelogram path from cached 1024-bin frames through the +0x28
-comparison score, while leaving the earlier PCM/cache/spectrum-frame producer
+CalculateCorrelogram path from 2048-point CFFT complex outputs (after windowing/FFT) through the +0x28
+comparison score, while leaving PCM decoding, native window generation, and the forward FFT
 outside the implementation.
 
 The byte conversion uses `cvtps2dq`, which follows the process MXCSR rounding
@@ -539,3 +539,65 @@ Important naming correction: the embedded string `Similarity::CrossCorrelation`
 is referenced by `0x1408effd0`, the separate 12-slot candidate routine. Do
 not assign that method label to the unnamed scalar Pearson helper at
 `0x1408fbae0`, which is called from CalculateCorrelogram.
+
+
+## 5F. CFFT method identification and magnitude stage (2026-12-12)
+
+**Correction:** the earlier description of `0x1408ef730`,
+`0x1408efc10`, and `0x1408efe50` as cache setup/lookup/retrieval was
+incorrect. Their embedded diagnostic strings identify these routines as:
+
+- `0x1408ef730`: `CFFT::Init`
+- `0x1408efc10`: `CFFT::Forward`
+- `0x1408efe50`: `CFFT::Magnitude`
+
+### CFFT::Init
+
+The initializer requires a power-of-two transform length and stores it at
+context offset `+0x38`. It allocates a float window array at `+0x40),
+fills it with 1.0, and passes it through a dispatched window-generation
+routine. It then creates FFT plan/workspace metadata and the transform
+descriptor. Exact window type/coefficient formula is **not** established.
+
+### CFFT::Forward
+
+The forward routine verifies the requested size against context `+0x38).
+It multiplies the input samples elementwise by the window at `+0x40), writes
+the result to the real workspace at `+0x58), then dispatches the forward
+real-to-complex transform. This confirms that the input is windowed before
+the FFT.
+
+### CFFT::Magnitude
+
+The magnitude routine calculates `N/2+1` output values from the complex FFT
+workspace at context `+0x70`. The native IPPCODE target loads interleaved
+real and imaginary float values and computes:
+
+```text
+magnitude[k] = sqrt(real[k]*real[k] + imag[k]*imag[k])
+```
+
+Its optimized path uses reciprocal-square-root refinement for normal values
+and a square-root fallback for very small values. The independent
+`src/similarity/fft_magnitude.py` implementation reproduces the mathematical
+magnitude formula in float32, but is not claimed to be bit-identical.
+
+### Two native call sites
+
+- `CalculateCorrelogram`: `N=2048`, input frame length 2048 floats, hop
+  1024 floats, magnitude output 1025 floats. It appends bins 1..1024, dropping
+  DC, to build its 1024-bin spectral-magnitude frames.
+- `PreciseBuild`: `N=4096`, input frame length 4096 floats, hop 2048
+  floats, magnitude output 2049 floats. It appends bins 1..2048, dropping
+  DC, before calling BuildBarks.
+
+The 2048-point path is now integrated with the 23-band pipeline through
+`prepare_correlogram_feature_vector_from_fft()` and
+`compare_correlogram_fft_frames()`. The 4096-point magnitude conversion is
+exposed through `precise_build_magnitude_frames()`; its full twelve-descriptor
+BuildBarks-to-slot path remains to be connected.
+
+The exact native window coefficient equation, decoder output format,
+sample-rate conversion, channel handling, and amplitude preprocessing remain
+open. The loader's 22050-valued argument is consistent with the 11025 Hz
+Nyquist edge table, but that alone does not establish its precise contract.
