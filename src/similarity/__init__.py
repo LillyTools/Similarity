@@ -25,6 +25,12 @@ from .fft_magnitude import (
     positive_frequency_magnitudes,
     correlogram_magnitude_frames,
     precise_build_magnitude_frames,
+    native_symmetric_hann_window,
+    apply_native_cfft_window,
+    frame_audio_for_cfft,
+    cfft_magnitude_frames_from_samples,
+    correlogram_magnitude_frames_from_samples,
+    precise_build_magnitude_frames_from_samples,
 )
 from .correlogram_bands import (
     CorrelogramBand,
@@ -38,6 +44,8 @@ from .correlogram_bands import (
     compare_correlogram_spectrum_frames,
     prepare_correlogram_feature_vector_from_fft,
     compare_correlogram_fft_frames,
+    prepare_correlogram_feature_vector_from_samples,
+    compare_correlogram_sample_streams,
 )
 from .buildbarks_bands import (
     BuildBarksBand,
@@ -76,6 +84,12 @@ __all__ = [
     "positive_frequency_magnitudes",
     "correlogram_magnitude_frames",
     "precise_build_magnitude_frames",
+    "native_symmetric_hann_window",
+    "apply_native_cfft_window",
+    "frame_audio_for_cfft",
+    "cfft_magnitude_frames_from_samples",
+    "correlogram_magnitude_frames_from_samples",
+    "precise_build_magnitude_frames_from_samples",
     "CorrelogramBand",
     "CORRELOGRAM_BANDS",
     "CORRELOGRAM_UPPER_EDGES_HZ",
@@ -87,6 +101,8 @@ __all__ = [
     "compare_correlogram_spectrum_frames",
     "prepare_correlogram_feature_vector_from_fft",
     "compare_correlogram_fft_frames",
+    "prepare_correlogram_feature_vector_from_samples",
+    "compare_correlogram_sample_streams",
     "BuildBarksBand",
     "BuildBarksBandStatistics",
     "buildbarks_band_statistics",
