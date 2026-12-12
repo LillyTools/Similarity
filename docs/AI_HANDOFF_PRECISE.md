@@ -458,7 +458,7 @@ scale = sqrt(n/(n-1)) / sample_std
 
 For values at or below 1e-6, it leaves the sample_std value unchanged. The independent `buildbarks_band_statistics()` implementation and tests preserve this edge behavior. The exact IPP symbol remains unidentified, but the statistical output contract is now established.
 
-Remaining BuildBarks work: follow the twelve mean/scale output buffers through PreciseBuild to establish their exact mapping to the twelve feature descriptors, and recover how the 4096-float cache blocks are generated.
+Remaining BuildBarks work: follow the twelve mean/scale output buffers through PreciseBuild to establish their exact mapping to the twelve feature descriptors, and recover the exact CFFT window coefficients.
 
 ## 5D. Prepared-feature comparison integration (2026-12-12)
 
@@ -522,13 +522,12 @@ IPPCODE targets resolved the previously unknown +0x28 finalization stage.
   zero-extension followed by integer-to-float conversion. Consequently the
   Pearson comparator operates on integer-valued float samples in [0,255].
 
-The independent module `src/similarity/correlogram_bands.py` now includes
-`finalize_correlogram_feature_rows()`,
-`prepare_correlogram_feature_vector()`, and
-`compare_correlogram_spectrum_frames()`. These complete the analyzed
-CalculateCorrelogram path from 2048-point CFFT complex outputs (after windowing/FFT) through the +0x28
-comparison score, while leaving PCM decoding, native window generation, and the forward FFT
-outside the implementation.
+The independent modules `src/similarity/fft_magnitude.py` and
+`src/similarity/correlogram_bands.py` now connect complex 2048-point CFFT
+outputs to the +0x28 comparison score through `prepare_correlogram_feature_vector_from_fft()`
+and `compare_correlogram_fft_frames()`. The raw complex FFT output is still
+supplied by the caller; PCM decoding, native window generation, and the
+forward FFT itself are not part of this adapter.
 
 The byte conversion uses `cvtps2dq`, which follows the process MXCSR rounding
 mode. The Python reference uses round-to-nearest-even, matching the usual
@@ -554,16 +553,16 @@ incorrect. Their embedded diagnostic strings identify these routines as:
 ### CFFT::Init
 
 The initializer requires a power-of-two transform length and stores it at
-context offset `+0x38`. It allocates a float window array at `+0x40),
+context offset `+0x38`. It allocates a float window array at `+0x40`,
 fills it with 1.0, and passes it through a dispatched window-generation
 routine. It then creates FFT plan/workspace metadata and the transform
 descriptor. Exact window type/coefficient formula is **not** established.
 
 ### CFFT::Forward
 
-The forward routine verifies the requested size against context `+0x38).
-It multiplies the input samples elementwise by the window at `+0x40), writes
-the result to the real workspace at `+0x58), then dispatches the forward
+The forward routine verifies the requested size against context `+0x38`.
+It multiplies the input samples elementwise by the window at `+0x40`, writes
+the result to the real workspace at `+0x58`, then dispatches the forward
 real-to-complex transform. This confirms that the input is windowed before
 the FFT.
 
