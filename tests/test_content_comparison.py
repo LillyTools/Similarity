@@ -91,7 +91,7 @@ def test_content_single_component_weights():
 
     # Global spectrum contributes sqrt(0.6) when only that component correlates.
     global_only = compare_content_features(
-        global_a, global_a, skeleton_zero_corr, -skeleton_zero_corr,
+        global_a, global_a, skeleton_zero_corr, x.astype(np.float32),
         zeros10, np.arange(10, dtype=np.float32)
     )
     assert global_only.score == pytest.approx(np.sqrt(0.6), abs=2e-6)
