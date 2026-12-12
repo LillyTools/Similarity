@@ -130,7 +130,7 @@ These names were found in the binary's embedded strings/type information. Their 
 - `CAudioAnalyzer::GetCache`
 - `CAudioAnalyzer::PrepareCache`
 
-**Correction (2026-12-12):** BuildBarks' twelve frequency edges, 2048-bin partition, four-frame rolling sums, four-frame-lag Pearson sequence, and descriptor-to-band mapping are now recovered and independently implemented. LoadSound's twelve-row table and callbacks establish float32 mono output, source signed-int8/signed-int16/float32 formats, 1/2/6/8-channel layouts, mono/stereo/5.1/7.1 mix coefficients, integer/fractional sample-rate conversion, and its half-second activity-start selection rule. The PreciseBuild target rate is 22050 samples/s. Remaining LoadSound gaps are codec-specific decoder selection and exact EOF/chunk-boundary behavior. See [native-loadsound.md](native-loadsound.md). `CalculateFFTDeflection` still requires separate analysis.
+**Correction (2026-12-12):** BuildBarks' twelve frequency edges, 2048-bin partition, four-frame rolling sums, four-frame-lag Pearson sequence, and descriptor-to-band mapping are recovered and independently implemented. LoadSound's twelve-row table and callbacks establish float32 mono output, source signed-int8/signed-int16/float32 formats, 1/2/6/8-channel layouts, mono/stereo/5.1/7.1 mixing, integer/fractional rate conversion, and half-second activity-start selection. The PreciseBuild target rate is 22050 samples/s. `CalculateFFTDeflection` is also reconstructed as a separate 4096/4096 non-overlapping FFT path with a global weighted spectrum, eleven temporal segment spectra, and ten adjacent-segment Pearson values. Remaining input gaps are codec-specific decoder selection and exact EOF/chunk-boundary behavior; native FFT/IPP low-bit and end-to-end score parity remain open. See [native-loadsound.md](native-loadsound.md) and [native-precise-callgraph.md](native-precise-callgraph.md).
 
 ## 5. The strongest recovered part: embedded OpenCL correlation kernel
 
@@ -354,7 +354,7 @@ These are the most important unanswered Precise questions:
 2. **`PrecisePrecalculate`:** what arrays are produced, and what are their dimensions and meanings?
 3. **`PreciseBuild`:** how does decoded audio become the final per-file feature data?
 4. **`BuildBarks`:** its twelve bands and temporal aggregation are reconstructed; validate float-level parity against the original program.
-5. **`CalculateFFTDeflection`:** exact spectral representation and deflection calculation.
+5. **`CalculateFFTDeflection`:** the mathematical producer is recovered and independently implemented; verify its two output vectors and low-bit values against controlled original-app runs.
 6. **`CalculateSkeleton`:** what the skeleton stores and how it is built.
 7. **`CalculateCorrelogram`:** how the block correlation structure is formed and parameterized.
 8. **`CalculatePrecise`:** how the two GPU reduction outputs, both matching directions, and any feature/block weights become one file-pair score.
@@ -370,7 +370,7 @@ Do not spend the next iteration on UI or broad image analysis. Focus only on Pre
 1. Use Ghidra/IDA on the PE32+ x64 executable.
 2. Inspect CodeView/PDB metadata. The referenced PDB path is present, but the PDB itself is not part of the upload.
 3. Find cross-references to the strings/methods `PrecisePrecalculate`, `PreciseBuild`, `BuildBarks`, `CalculateFFTDeflection`, `CalculateSkeleton`, and `CalculatePrecise`.
-4. Read [native-loadsound.md](native-loadsound.md), then trace codec-specific decoder selection and compare exact fractional-resampler EOF/chunk-boundary behavior and activity-start offsets with controlled files.
+4. Read [native-loadsound.md](native-loadsound.md), then trace codec-specific decoder selection and compare fractional-resampler EOF/chunk-boundary behavior with controlled files. The activity-start selection math is already recovered.
 5. Identify all buffer dimensions and persist those findings in this document with confidence labels.
 
 ### Phase B — use the original application as a black-box oracle
@@ -497,7 +497,7 @@ The added pytest module has not yet been run as part of the full repository
 test suite in a project checkout, and no GitHub Actions status was reported
 for the integration commits.
 
-The LoadSound conversion table, channel-mixing coefficients, both rate-conversion callbacks, and activity-start scan are now analyzed in [native-loadsound.md](native-loadsound.md). Next work should identify codec-specific decoder selection, verify EOF/chunk-boundary behavior against the original app, compare independent FFT/feature values against controlled oracle scores, and continue the separate `CalculateFFTDeflection` path.
+The LoadSound conversion table, channel-mixing coefficients, both rate-conversion callbacks, and activity-start scan are analyzed in [native-loadsound.md](native-loadsound.md). The separate `CalculateFFTDeflection` producer is also now implemented; the next work is validation of its outputs and further tracing of decoder-worker selection and EOF/chunk-boundary behavior.
 
 
 ## 5E. CalculateCorrelogram output finalizer and byte representation (2026-12-12)
@@ -940,3 +940,50 @@ See [native-loadsound.md](native-loadsound.md) for the complete decoder
 registry and process-call details. The next required artifact for recovering
 the precise backend choice is the companion `_log.exe` file or a controlled
 capture of its command/response behavior.
+
+
+## 5P. CalculateFFTDeflection temporal spectral feature path (2026-12-12)
+
+The native function `CAudioComparer::CalculateFFTDeflection`
+(`0x1408fd980–0x1408fe305`) has been reconstructed from its frame loop,
+vector accumulators, bucket assignment, and scalar comparison helper.
+
+- It requires at least 4096 decoded float samples and processes no more than
+  661500 samples.
+- It uses a 4096-point CFFT with a 4096-sample hop (no overlap), drops DC,
+  and retains 2048 magnitude bins per frame. It produces at most 161 frames.
+- Every frame contributes to a global 2048-bin sum and one of eleven
+  temporal 2048-bin sums.
+- Frame t is assigned to `floor(t * (11*4096) / N)`, where N is the
+  processed sample count.
+- The global spectrum and each populated temporal spectrum are weighted by
+  bin index divided by their corresponding frame count. The native float32
+  operation order computes `1/(2*C)`, then `2*bin_index` times that scale,
+  then multiplies the accumulated bin.
+- The second output argument receives the 2048-element global weighted
+  spectrum. The third output argument receives a fixed ten-element vector.
+- If there are at most eleven frames, that ten-element vector remains zero.
+  Otherwise it contains ten Pearson correlations between adjacent temporal
+  spectra (segments 0/1 through 9/10), sanitized and clamped to [0,1].
+- `CalculateSkeleton` is called separately by the caller and is not part of
+  these eleven spectral buckets.
+
+The independent implementation is `src/similarity/fft_deflection.py`:
+
+- `calculate_fft_deflection_features()` accepts recovered 2048-bin
+  magnitude frames and the processed sample count.
+- `calculate_fft_deflection_from_samples()` starts from decoded float32
+  mono samples, caps them at 661500, applies the recovered symmetric Hann
+  window, and runs a NumPy 4096-point rFFT with no overlap.
+- `FFTDeflectionFeatures` exposes the global spectrum, eleven segment
+  spectra/counts, and ten adjacent-segment coefficients.
+- `tests/test_fft_deflection.py` covers the temporal assignment, weighted
+  spectra, the eleven-frame threshold, adjacent Pearson results, the
+  sample-stream adapter, the 30-second cap, and invalid inputs.
+
+The reference follows the visible float32 accumulation and weighting order,
+but its scalar Pearson reduction and NumPy FFT are independently implemented.
+It is not claimed to be bit-identical to the vendor FFT/IPP backend. The
+GitHub Actions run for the latest implementation should be recorded only
+after the current test run completes.
+
