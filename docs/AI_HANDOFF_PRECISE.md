@@ -350,7 +350,7 @@ Never report GPU runtime, speedup, or numerical error on real hardware until it 
 
 These are the most important unanswered Precise questions:
 
-1. **Input decoding and canonicalization:** the PreciseBuild path uses a 22050-sample/s target stream represented as four-byte float elements. The LoadSound reader computes a source/requested-rate ratio and uses it in stream read sizing. Still unknown: exact supported codecs, resampling filter, whether tuple field `1` means mono, channel/downmix policy, amplitude scaling, and the precise amplitude-dependent trim/selection policy. See [native-loadsound.md](native-loadsound.md).
+1. **Input decoding and canonicalization:** the PreciseBuild path uses a 22050-sample/s target stream represented as four-byte float elements. The LoadSound reader computes a source/requested-rate ratio and uses it in stream read sizing. The executable exposes a decoder mapping layer and labels for WMF, MMF, DirectShow, ACM, FLAC, Monkey Audio, Musepack, Ogg Vorbis, WavPack, QuickTime, Core Audio, Opus, and TTA; however, the selected backend for a particular file is not recovered. Still unknown: exact decoder implementation/selection, resampling filter, whether tuple field `1` means mono, channel/downmix policy, amplitude scaling, and the precise amplitude-dependent trim/selection policy. See [native-loadsound.md](native-loadsound.md).
 2. **`PrecisePrecalculate`:** what arrays are produced, and what are their dimensions and meanings?
 3. **`PreciseBuild`:** how does decoded audio become the final per-file feature data?
 4. **`BuildBarks`:** its twelve bands and temporal aggregation are reconstructed; validate float-level parity against the original program.
