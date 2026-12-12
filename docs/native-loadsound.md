@@ -340,11 +340,12 @@ The client-side protocol is now traced across `Open`, `GetInfo`,
   initializer consumes source format at info+`0x08`, channel layout at
   info+`0x0c`, and sample rate at info+`0x10`.
 - `CAudioDecoder::GetData` (`0x1408b9650`) sends command `5`, expects
-  response code `5`, reads a 32-bit status and then a 32-bit mapping
-  token. The token is resolved through a bounds-checked local mapping
-  lookup; the function returns the corresponding mapping/view pointer and
-  the token to its caller. This token is a data-mapping reference, not
-  established evidence of the selected codec backend ID.
+  response code `5`, reads a 32-bit status and then a 32-bit byte count.
+  It passes that count to `CDecoderLink::Mapping`
+  (`0x1408b8620`). Mapping checks the count against its mapped-view size
+  at `+0x10`; if it is in range, it returns the mapped base pointer at
+  `+0x08`. GetData returns that pointer and the byte count to its caller.
+  This is a mapped-data view/length pair, not an ID or codec selection token.
 - `ReadCmd` has a special branch for response message type `0x0f`.
   It reads a requested mapping size, creates an unnamed file mapping,
   maps it locally, duplicates the mapping handle into the companion process,
@@ -353,11 +354,38 @@ The client-side protocol is now traced across `Open`, `GetInfo`,
   shared-memory path; it is distinct from the ordinary named-pipe control
   messages above.
 
+### Streaming reader use of GetData
+
+The high-level reader `0x1408b4dc0` stores the GetData outputs in its context:
+
+| Context offset | Meaning in the reader |
+|---|---|
+| `+0x08` | selected source-to-target conversion callback |
+| `+0x28` | source bytes per interleaved frame |
+| `+0x30` | source/target sample-rate ratio |
+| `+0x34` | end-of-stream flag |
+| `+0x38` | current mapped data pointer |
+| `+0x40` | current mapped data byte length |
+| `+0x44` | bytes already consumed from the current mapped block |
+
+The reader compares `+0x44` with `+0x40`. When the current mapped block
+has been consumed, it resets the offset and requests the next GetData block.
+A zero byte length marks end of stream. Otherwise it passes
+`pointer + consumed_offset`, the remaining byte count, and the requested
+float32 output region to the conversion callback. The callback reports both
+source bytes consumed and destination bytes produced; the reader advances
+`+0x44` and the float-vector end accordingly.
+
+Before conversion, helper `0x1408b5c70` grows/reserves the destination float
+vector for the requested output count. This confirms that the companion
+process supplies chunks through shared memory, while the main executable
+performs the source-format/channel/rate conversion incrementally.
+
 **Conclusion:** the main executable exposes the decoder registry/defaults,
-the named-pipe client protocol, and the shared-memory transfer handshake.
-The exact codec backend selected for a particular file is still not
-identified from the main executable. In particular, do not treat the
-12-byte Open result block or the GetData mapping token as a proven decoder
+the named-pipe client protocol, the shared-memory transfer handshake, and
+the incremental conversion loop. The exact codec backend selected for a
+particular file is still not identified from the main executable. Do not
+treat the 12-byte Open result block or the GetData byte count as a decoder
 backend ID. Extension matching, backend priority, failed-open fallback,
 and codec-module loading remain in the companion process and are not
 recoverable from this executable alone.
@@ -447,7 +475,7 @@ For the recovered PreciseBuild input path:
 | Supported source channels | 1, 2, 6, 8 | High; table rows and callback input strides |
 | Channel mix | mono pass-through, stereo mean, 5.1/7.1 weighted mono | High; visible coefficients and channel positions |
 | Rate conversion | integer block average or fractional-phase weighted interpolation | High for callback sequence; EOF tail handling medium confidence |
-| Decoder backend selected per file | unknown | Open/GetInfo/GetData client protocol is observed; GetData's mapping token is not a proven backend ID |
+| Decoder backend selected per file | unknown | Main-process protocol and PCM streaming loop are observed; companion selection logic unavailable |
 | Activity trim/selection | strongest qualifying half-second rise, with fallback | High for thresholds, rolling windows, stop distance, and offsets |
 | Bit-level parity | unknown | Decoder, arithmetic dispatch, and vendor implementation not fully reproduced |
 
