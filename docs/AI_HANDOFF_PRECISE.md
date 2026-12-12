@@ -291,7 +291,7 @@ Read native-precise-callgraph.md, native-precise-aggregation.md, native-correlat
 Confirmed findings:
 
 - CalculateSkeleton computes bucketed population standard deviation, capped at 661,500 input floats, with at least 100 output elements.
-- BuildBarks has twelve frequency-band upper edges: 200, 400, 630, 920, 1270, 1720, 2320, 3150, 4400, 6400, 9500, and 11025 Hz. The exact mapping of each Precise descriptor to a band remains unproven.
+- BuildBarks has twelve frequency-band upper edges: 200, 400, 630, 920, 1270, 1720, 2320, 3150, 4400, 6400, 9500, and 11025 Hz. The twelve Precise descriptors map one-to-one to these bands in ascending order.
 - PreciseBuild calls CFFT::Init/Forward with N=4096, advances input by 2048 floats, obtains 2049 magnitudes, drops DC, and then processes twelve descriptors.
 - CorrelatePearson calculates N-M+1 Pearson candidates, replaces non-finite results with zero, and clamps to [-1,1].
 - The 12-slot path uses M=300 rolling means/inverse standard deviations and creates positive Pearson candidates clamped to [0,1].
@@ -492,7 +492,7 @@ matches, ignored partition tails, longer/shorter argument ordering, identical
 **Validation boundary:** these APIs consume already-prepared feature data.
 They do not decode PCM or implement the upstream spectrum/descriptor builder.
 The two native data layouts remain distinct; their relationship is not
-identified. The descriptor-to-Bark-band pointer mapping is still unproven.
+identified. The descriptor-to-BuildBarks-band mapping is now confirmed: both loops walk the twelve descriptors in band order.
 The added pytest module has not yet been run as part of the full repository
 test suite in a project checkout, and no GitHub Actions status was reported
 for the integration commits.
@@ -642,3 +642,30 @@ cosine equation directly; the FFT backends may also differ numerically.
 For the 4096-point path, the Hann framing and magnitude stream are now
 available, but the full BuildBarks output-array construction and exact
 descriptor-slot mapping are not yet integrated.
+
+
+## 5H. BuildBarks descriptor-to-band mapping (2026-12-12)
+
+The twelve BuildBarks output descriptors are now confirmed to map one-to-one
+to the twelve BuildBarks frequency intervals in ascending order.
+
+Evidence in `Similarity::BuildBarks` (`0x1408f2740`):
+
+- The band loop initializes a counter of 12.
+- It iterates the 12 increasing frequency edges and calculates each current
+  band width from the previous and next bin boundaries.
+- The output descriptor pointer advances by 0x18 bytes once per band
+  iteration, and one centered/scaled scalar is appended to that descriptor.
+- The 12 descriptors are subsequently finalized by `PreciseBuild` in the
+  same order using the min/max and uint8 conversion helpers.
+
+Thus descriptor slot 0 corresponds to 0–200 Hz, slot 1 to 200–400 Hz, and
+so on through slot 11 to 9500–11025 Hz. This is an actual pointer/loop-order
+mapping for this executable, not an assumption based only on the shared count.
+
+The full BuildBarks temporal feature-construction math is not yet fully
+reproduced. In particular, the way the four-frame reference spectrum and
+successive comparison spectra are accumulated into the per-band output
+sequences still needs a complete data-flow implementation. The 4096-point
+Hann-framed magnitude stream and the twelve-band scalar primitives exist,
+but they are not yet connected into complete twelve descriptor arrays.
