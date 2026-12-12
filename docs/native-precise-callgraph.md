@@ -69,10 +69,12 @@ windows. This makes 22050 and 16000 high-confidence target processing rates,
 rather than unexplained constants. The 22050 output stream is explicitly
 passed to `PreciseBuild`.
 
-The output vector is indexed in four-byte elements and the CFFT consumes float
-samples. The tuple's middle value `1` plausibly denotes mono, but its precise
-enum meaning and the exact channel conversion are still unresolved. Full
-evidence and confidence boundaries are in [native-loadsound.md](native-loadsound.md).
+The initializer's 12-row conversion table confirms that tuple member
+`3` selects float32 output and member `1` selects mono. The target output is
+therefore float32 mono, with four bytes per output frame. Source formats are
+signed int8, signed int16, and float32; source channel layouts are 1, 2, 6,
+and 8 channels. The downmix coefficients and integer/fractional resampling
+callbacks are documented in [native-loadsound.md](native-loadsound.md).
 
 ## 3. CalculateSkeleton — a concrete formula recovered
 
@@ -473,9 +475,11 @@ CalculatePrecise
        └─ score = clamp(0.5 * max(S1+S2,0)^2 / (M1+M2), 0, 1), with denominator guard
 ```
 
-The LoadSound setup values and the high-confidence target-rate interpretation
-are documented in [native-loadsound.md](native-loadsound.md). The exact
-codec conversion, channel handling, and resampling filter remain unresolved.
+The LoadSound setup tuple is now understood as
+`{target_format=float32, target_channels=mono, target_rate}`. Source PCM
+conversion, downmix coefficients, and the integer/fractional resampling
+callback structures are documented in [native-loadsound.md](native-loadsound.md).
+Codec selection and the exact activity-trim policy remain unresolved.
 
 ## 9. What should the next AI do next?
 
@@ -484,10 +488,10 @@ Prioritize work in this order:
 1. Trace helper `0x1409059a0`'s returned scalar A and 23-element vector, then identify the semantic meaning of every returned value.
 2. Inspect `Similarity::CorrelatePearson` to determine how its score is derived and what it returns per segment.
 3. Trace `0x1408f13c0` and `0x1408effd0` to finish the alternate `+0x20` branch's scalar aggregation.
-4. Continue recovering the exact decoder/resampling/channel contract and the LoadSound amplitude-dependent sample-selection policy; target rates and four-byte float sample output are now established to high confidence.
+4. Recover decoder selection and the exact LoadSound amplitude-dependent sample-selection policy; PCM format conversion, mono downmix coefficients, and integer/fractional resampler callback structures are now established.
 5. Analyze helper callees used by `CalculateFFTDeflection`, particularly `0x1408f06e0`, `0x1408f2f40`, `0x1408f3130`, and helpers used in the 12-slot loop.
 6. Trace the twelve band-statistic output pointers through PreciseBuild to prove the exact descriptor-to-frequency-band mapping.
-7. Trace the source-format metadata, twelve-row conversion table, and callback targets used by LoadSound; see native-loadsound.md.
+7. Trace codec-specific decoder selection and validate fractional-resampler edge/flush handling and sample-selection behavior against the original application; see native-loadsound.md.
 8. Map the remaining FFT plan/window fields and the 12-slot BuildBarks descriptor outputs.
 9. Only then implement complete independent Precise fingerprint creation and final score calculation.
 
