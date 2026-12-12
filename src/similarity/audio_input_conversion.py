@@ -2,8 +2,8 @@
 
 The binary's conversion table maps three source sample formats and four
 channel layouts to float32 mono. This module independently recreates that
-conversion stage. It does not decode audio files or implement the fractional
-sample-rate conversion path.
+conversion stage, integer/fractional sample-rate callbacks, and the
+amplitude-based activity-start selector. It does not decode audio files.
 """
 from __future__ import annotations
 
@@ -22,6 +22,44 @@ LOADSOUND_SOURCE_CHANNEL_COUNTS = {
 }
 LOADSOUND_TARGET_SAMPLE_FORMAT_CODE = 3  # float32
 LOADSOUND_TARGET_CHANNEL_LAYOUT_CODE = 1  # mono
+
+
+# Decoder names are indexed by the one-based IDs passed to the native
+# CDecoderLink::Mapping/CAudioDecoder dispatch layer. IDs 14 and 15 are image
+# decoders, not audio backends, and are intentionally not included here.
+LOADSOUND_AUDIO_DECODER_NAMES = {
+    1: "Windows Media Format (WMF)",
+    2: "Microsoft Media Foundation (MMF)",
+    3: "DirectShow",
+    4: "Audio Compression Manager (ACM)",
+    5: "FLAC",
+    6: "Monkey Audio",
+    7: "Musepack",
+    8: "Ogg Vorbis",
+    9: "WavPack",
+    10: "Apple QuickTime Framework",
+    11: "Apple Core Audio",
+    12: "Opus",
+    13: "The True Audio (TTA)",
+}
+
+# Each tuple is (decoder_id, enabled_by_default, default_extension_patterns).
+# The ordering is the order of the 12 default records inserted by LoadDefaults.
+# Extension "*" means the registry does not restrict selection by extension.
+LOADSOUND_DEFAULT_DECODER_CONFIG = (
+    (5, True, ("fla", "flac")),
+    (8, True, ("ogg", "oga")),
+    (6, True, ("ape",)),
+    (9, True, ("wv", "wvc")),
+    (7, True, ("mpc", "mpp", "mp+")),
+    (12, True, ("opus",)),
+    (13, True, ("tta",)),
+    (1, True, ("*",)),
+    (2, True, ("*",)),
+    (10, True, ("*",)),
+    (3, False, ("*",)),
+    (4, True, ("*",)),
+)
 
 # Constants are the float32 coefficients observed in the converter routines.
 _MONO_SCALE = {
