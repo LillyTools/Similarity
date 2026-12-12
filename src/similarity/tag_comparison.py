@@ -92,12 +92,21 @@ def compare_tag_text_fields(first: TagTextFields, second: TagTextFields) -> TagC
         np.float32(TAG_FIELD_WEIGHTS[3] if (s68_68 != 0 or (a3.size and b3.size)) else 0.0),
     )
 
-    numerator = np.float32(0.0)
-    denominator = np.float32(0.0)
-    for value, weight in zip(components, active_weights, strict=True):
-        if weight:
-            numerator = np.float32(numerator + np.float32(value * weight))
-            denominator = np.float32(denominator + weight)
+    # Native denominator accumulation order: 0.40, 0.30, 0.15,
+    # then 0.15. Preserve this float32 sequence.
+    denominator = np.float32(active_weights[3])
+    denominator = np.float32(denominator + active_weights[1])
+    denominator = np.float32(denominator + active_weights[0])
+    denominator = np.float32(denominator + active_weights[2])
+
+    # Native numerator order is:
+    # s28*0.30; s08+s48 then *0.15; s68*0.40; add .30+.40 then +.15.
+    term_28 = np.float32(components[1] * TAG_FIELD_WEIGHTS[1])
+    sum_08_48 = np.float32(components[0] + components[2])
+    term_08_48 = np.float32(sum_08_48 * TAG_FIELD_WEIGHTS[0])
+    term_68 = np.float32(components[3] * TAG_FIELD_WEIGHTS[3])
+    numerator = np.float32(term_28 + term_68)
+    numerator = np.float32(numerator + term_08_48)
 
     score = np.float32(0.0) if denominator == 0 else np.float32(numerator / denominator)
     score = np.float32(min(float(score), 1.0))
