@@ -5,6 +5,8 @@ from similarity.audio_input_conversion import (
     LOADSOUND_SOURCE_CHANNEL_COUNTS,
     convert_pcm_frames_to_mono_float32,
     downsample_integer_rate_ratio,
+    resample_fractional_rate_ratio,
+    loadsound_activity_start_offset,
 )
 
 
