@@ -172,10 +172,20 @@ def test_precise_build_magnitude_frames_from_samples_uses_4096_point_transform()
 def test_cfft_sample_frame_output_does_not_silently_pad_tail():
     from similarity.fft_magnitude import cfft_magnitude_frames_from_samples
 
+    # One complete frame plus an incomplete tail must yield exactly one frame.
     samples = np.zeros(2048 + 1024 - 1, dtype=np.float32)
+    actual = cfft_magnitude_frames_from_samples(
+        samples,
+        fft_length=2048,
+        hop_length=1024,
+        omit_dc=True,
+    )
+    assert actual.shape == (1, 1024)
+
+    # A signal shorter than one complete frame is rejected rather than padded.
     with pytest.raises(ValueError):
         cfft_magnitude_frames_from_samples(
-            samples,
+            np.zeros(2047, dtype=np.float32),
             fft_length=2048,
             hop_length=1024,
         )
