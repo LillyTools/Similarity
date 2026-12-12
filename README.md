@@ -46,7 +46,7 @@ See [prepared-feature-comparison.md](docs/prepared-feature-comparison.md) for th
 - src/similarity/precise_prepared_comparison.py — prepared-feature 23-part and bidirectional 12-slot comparison wrappers.
 - src/similarity/fft_magnitude.py — recovered symmetric Hann window, 50%-overlap CFFT framing, NumPy real-FFT reference, CFFT magnitude reference, and positive-frequency bin extraction for 2048/4096-point transforms.
 - src/similarity/correlogram_bands.py — recovered 23-band adjacent-frame Pearson correlation, min/max normalization, byte quantization, and +0x28 comparison preparation from decoded samples or complex 2048-point FFT outputs.
-- src/similarity/buildbarks_bands.py — recovered BuildBarks frequency edges, five-slot rolling four-frame spectral sums, twelve lag-four per-band Pearson time series, PreciseBuild byte finalization, and +0x20 comparison adapters.
+- src/similarity/buildbarks_bands.py — recovered BuildBarks frequency edges, five-slot rolling four-frame spectral sums, twelve lag-four per-band Pearson time series, PreciseBuild byte finalization, and +0x20 adapters including explicit PrecisePrecalculate.
 - tests/test_fft_deflection.py — CalculateFFTDeflection's temporal segment, weighted spectrum, threshold, and sample-stream regression tests.
 - tests/test_skeleton_features.py — CalculateSkeleton's fixed bucket width, partial bucket, scaling formula, and input-boundary tests.
 - tests/test_content_comparison.py — CompareFile's three Pearson components, degenerate variance cases, weights, and validation.
@@ -58,7 +58,7 @@ See [prepared-feature-comparison.md](docs/prepared-feature-comparison.md) for th
 - docs/native-slot-candidate-math.md — recovered 12-slot centered Pearson candidate formula.
 - docs/native-slot-statistics.md — rolling window means and inverse standard deviations.
 - docs/native-bark-bands.md — BuildBarks frequency edges, bin ranges, and per-band calculation.
-- docs/prepared-feature-comparison.md — prepared-feature comparison integration details.
+- docs/prepared-feature-comparison.md — prepared-feature comparison and explicit PrecisePrecalculate integration details.
 - docs/native-correlogram.md — recovered 23-band correlogram, CFFT magnitude handoff, and byte-quantization finalizer.
 - docs/native-loadsound.md — LoadSound source-format table, mono/stereo/5.1/7.1 conversion coefficients, integer/fractional resampling callbacks, activity-start scan, decoder IDs/defaults, and remaining codec-selection unknowns.
 - docs/native-content-comparison.md — native CompareFile three-feature layout, scalar Pearson edge cases, and weighted score.
