@@ -130,7 +130,7 @@ These names were found in the binary's embedded strings/type information. Their 
 - `CAudioAnalyzer::GetCache`
 - `CAudioAnalyzer::PrepareCache`
 
-**Correction (2026-12-12):** BuildBarks' twelve frequency edges, 2048-bin partition, four-frame rolling sums, four-frame-lag Pearson sequence, and descriptor-to-band mapping are now recovered and independently implemented. LoadSound's target rates (22050 for the stream passed to PreciseBuild, 16000 for a separate branch) and four-byte float output are now established to high confidence. The exact decoder, resampling filter, channel conversion, amplitude scaling, and activity-trim policy remain open. See [native-loadsound.md](native-loadsound.md). `CalculateFFTDeflection` still requires separate analysis.
+**Correction (2026-12-12):** BuildBarks' twelve frequency edges, 2048-bin partition, four-frame rolling sums, four-frame-lag Pearson sequence, and descriptor-to-band mapping are now recovered and independently implemented. LoadSound's twelve-row table and callbacks establish float32 mono output, source signed-int8/signed-int16/float32 formats, 1/2/6/8-channel layouts, mono/stereo/5.1/7.1 mix coefficients, and integer/fractional sample-rate conversion paths. The PreciseBuild target rate is 22050 samples/s. Codec-specific decoder selection, fractional-resampler edge/flush behavior, and activity-trim policy remain open. See [native-loadsound.md](native-loadsound.md). `CalculateFFTDeflection` still requires separate analysis.
 
 ## 5. The strongest recovered part: embedded OpenCL correlation kernel
 
@@ -307,7 +307,7 @@ Still unresolved:
 - Native DFT backend identity and exact interpretation of plan fields.
 - Exact native tiled chunk advance, padding, overlap and tail handling.
 - Exact upstream candidate transform in the twelve-slot path and the semantic mapping of twelve descriptors.
-- Exact codec decoder behavior, resampling filter, channel conversion/downmix, amplitude scaling, activity-trim policy, vendor FFT numerical parity, and end-to-end Precise score parity. The LoadSound target rates and four-byte float sample representation are already known to high confidence.
+- Codec-specific decoder selection, fractional-resampler edge/flush behavior, LoadSound activity-trim policy, vendor FFT/IPP numerical parity, and end-to-end Precise score parity. Source PCM conversion, mono downmix coefficients, float32 mono output, and integer/fractional resampler callback structures are now recovered.
 - Actual OpenCL device execution and performance.
 
 Do not infer that the native FFT backend is a named third-party library. The twelve BuildBarks descriptor slots are confirmed to map to the twelve bands in ascending frequency order.
@@ -350,7 +350,7 @@ Never report GPU runtime, speedup, or numerical error on real hardware until it 
 
 These are the most important unanswered Precise questions:
 
-1. **Input decoding and canonicalization:** the PreciseBuild path uses a 22050-sample/s target stream represented as four-byte float elements. The LoadSound reader computes a source/requested-rate ratio and uses it in stream read sizing. The executable exposes a decoder mapping layer and labels for WMF, MMF, DirectShow, ACM, FLAC, Monkey Audio, Musepack, Ogg Vorbis, WavPack, QuickTime, Core Audio, Opus, and TTA; however, the selected backend for a particular file is not recovered. Still unknown: exact decoder implementation/selection, resampling filter, whether tuple field `1` means mono, channel/downmix policy, amplitude scaling, and the precise amplitude-dependent trim/selection policy. See [native-loadsound.md](native-loadsound.md).
+1. **Input decoding and canonicalization:** the PreciseBuild path converts signed int8, signed int16, or float32 source samples in 1/2/6/8-channel layouts to float32 mono at 22050 samples/s. The 12-row table and converter callbacks establish mono/stereo/5.1/7.1 mixing coefficients. Integer-rate conversion averages complete groups of source samples; non-integer conversion uses a fractional-phase weighted average between adjacent converted samples. Still unknown: which decoder backend is selected for a given file, fractional-resampler priming/flush details, and the exact activity-dependent trim/index policy. See [native-loadsound.md](native-loadsound.md).
 2. **`PrecisePrecalculate`:** what arrays are produced, and what are their dimensions and meanings?
 3. **`PreciseBuild`:** how does decoded audio become the final per-file feature data?
 4. **`BuildBarks`:** its twelve bands and temporal aggregation are reconstructed; validate float-level parity against the original program.
@@ -593,14 +593,15 @@ The 2048-point path is now integrated with the 23-band pipeline through
 `prepare_correlogram_feature_vector_from_fft()` and
 `compare_correlogram_fft_frames()`. The 4096-point magnitude conversion is connected to the rolling BuildBarks producer, twelve byte-finalized descriptors, and the bidirectional +0x20 comparison path through `compare_buildbarks_sample_streams()`.
 
-The LoadSound path is now understood to high confidence as producing a
-22050-sample/s stream for the 4096-point PreciseBuild input, with four-byte
-float elements. Its reader computes a source/requested-rate ratio, supporting
-a resampling/conversion interpretation. Exact decoder behavior, conversion
-filter, channel handling, amplitude scaling, and the trim/index policy remain
-open; see [native-loadsound.md](native-loadsound.md). The native window
-coefficient equation is the symmetric Hann window, though exact coefficient
-rounding and FFT backend parity are not guaranteed by the independent reference.
+The LoadSound input conversion is now recovered: source signed-int8,
+signed-int16, or float32 samples in 1/2/6/8-channel layouts are converted to
+float32 mono. The PreciseBuild branch requests 22050 samples/s; its converter
+uses either exact-integer group averaging or a fractional-phase weighted
+average. Decoder selection, fractional-resampler priming/flush details, and
+the amplitude-dependent trim/index policy remain open; see
+[native-loadsound.md](native-loadsound.md). The native window coefficient
+equation is the symmetric Hann window, though exact coefficient rounding and
+FFT backend parity are not guaranteed by the independent reference.
 
 
 ## 5G. Native CFFT window function and decoded-sample reference path (2026-12-12)
@@ -779,3 +780,43 @@ shift; do not replace it with a guessed generic silence-trimming implementation.
 
 The independent sample-stream APIs remain float-array references. They do
 not claim to reproduce the proprietary file decoder or resampler.
+
+
+## 5L. LoadSound PCM conversion and resampling callbacks (2026-12-12)
+
+The source-to-target converter table at `0x140dd7ea0` contains twelve
+0x20-byte rows, one for each combination of three source sample formats and
+four source channel layouts. Each row has a callback for exact integer
+sample-rate ratios and another for fractional ratios.
+
+- Source formats: signed int8, signed int16, and float32.
+- Source layouts: mono, stereo, 5.1 (six channels), and 7.1 (eight channels).
+- Target format/layout codes are `3/1`: float32 mono.
+- The PreciseBuild LoadSound branch requests 22050 samples/s.
+- Mono and stereo are normalized by 1/128, 1/32768, or unchanged for float32;
+  stereo then averages its two channels.
+- 5.1 and 7.1 callbacks use the recovered per-channel weights, giving the
+  fourth channel slot a lower coefficient than the other channels.
+- Exact integer-ratio conversion accumulates a complete group of converted
+  mono samples and emits the group mean.
+- Fractional-rate conversion keeps phase, previous-sample, accumulator, and
+  source-sample count state. It averages complete samples plus a phase-weighted
+  boundary sample. Priming and end-of-stream flush behavior remain open.
+
+The independent reference module is
+`src/similarity/audio_input_conversion.py`:
+
+- `convert_pcm_frames_to_mono_float32()` covers all twelve source
+  format/channel combinations.
+- `downsample_integer_rate_ratio()` implements the exact integer group
+  averaging path.
+
+The new `tests/test_audio_input_conversion.py` covers PCM scaling, all
+channel layouts, integer-rate conversion, tail handling, and invalid inputs.
+The GitHub Actions run triggered by commit
+`73a5650a9faad5828415089cc56d9490d8bb5139` completed successfully on both
+Python 3.10 and 3.12. The subsequent strict input-width validation and tests
+were added in commits
+`658a86dd45a4fbc1da9054328346067afcdf29c2` and
+`2bbbee0abdce02ec19d230f28e83f114b4de745d`; their new CI run is pending
+verification.
