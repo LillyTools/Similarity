@@ -3,6 +3,8 @@ import pytest
 
 from similarity.audio_input_conversion import (
     LOADSOUND_SOURCE_CHANNEL_COUNTS,
+    LOADSOUND_AUDIO_DECODER_NAMES,
+    LOADSOUND_DEFAULT_DECODER_CONFIG,
     convert_pcm_frames_to_mono_float32,
     downsample_integer_rate_ratio,
     resample_fractional_rate_ratio,
@@ -277,3 +279,41 @@ def test_loadsound_activity_scan_validates_rate_and_input():
         loadsound_activity_start_offset(
             np.array([1.0, np.nan], dtype=np.float32), target_sample_rate=8
         )
+
+
+
+def test_decoder_registry_ids_and_names_are_one_based_and_audio_only():
+    assert LOADSOUND_AUDIO_DECODER_NAMES == {
+        1: "Windows Media Format (WMF)",
+        2: "Microsoft Media Foundation (MMF)",
+        3: "DirectShow",
+        4: "Audio Compression Manager (ACM)",
+        5: "FLAC",
+        6: "Monkey Audio",
+        7: "Musepack",
+        8: "Ogg Vorbis",
+        9: "WavPack",
+        10: "Apple QuickTime Framework",
+        11: "Apple Core Audio",
+        12: "Opus",
+        13: "The True Audio (TTA)",
+    }
+    assert 14 not in LOADSOUND_AUDIO_DECODER_NAMES
+    assert 15 not in LOADSOUND_AUDIO_DECODER_NAMES
+
+
+def test_default_decoder_registry_matches_native_load_defaults_order():
+    assert LOADSOUND_DEFAULT_DECODER_CONFIG == (
+        (5, True, ("fla", "flac")),
+        (8, True, ("ogg", "oga")),
+        (6, True, ("ape",)),
+        (9, True, ("wv", "wvc")),
+        (7, True, ("mpc", "mpp", "mp+")),
+        (12, True, ("opus",)),
+        (13, True, ("tta",)),
+        (1, True, ("*",)),
+        (2, True, ("*",)),
+        (10, True, ("*",)),
+        (3, False, ("*",)),
+        (4, True, ("*",)),
+    )
