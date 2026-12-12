@@ -639,9 +639,11 @@ the native window coefficients are generated through a double-precision
 paired recurrence before float conversion, while the reference evaluates the
 cosine equation directly; the FFT backends may also differ numerically.
 
-For the 4096-point path, the Hann framing and magnitude stream are now
-available, but the full BuildBarks output-array construction and exact
-descriptor-slot mapping are not yet integrated.
+For the 4096-point path, Hann framing and magnitude extraction are available,
+and the twelve descriptor slots are confirmed to map one-to-one to the twelve
+BuildBarks bands in ascending order (see section 5H). The remaining work is to
+recreate the full temporal BuildBarks output-array construction and connect
+those twelve generated feature sequences to the +0x20 comparator.
 
 
 ## 5H. BuildBarks descriptor-to-band mapping (2026-12-12)
