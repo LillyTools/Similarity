@@ -64,3 +64,36 @@ already-decoded mono float samples or prepared 4096-point magnitude frames. See
 `src/similarity/buildbarks_bands.py`. It generates twelve per-band temporal
 Pearson sequences by comparing rolling four-frame spectrum sums four frames
 apart, then applies PreciseBuild's per-slot min/max and uint8 finalization.
+
+
+
+## Explicit native PrecisePrecalculate stage
+
+The native `+0x20` caller now has a separate preparation API in
+`src/similarity/precise_precalculate.py`.
+
+`prepare_precise_precalculate_slots(slots, window_length=300)` accepts
+twelve byte descriptors (or widened integer-valued byte arrays), converts
+each unsigned byte to float32 without scaling the 0..255 range, and builds
+the rolling mean and inverse-standard-deviation vectors used by the native
+candidate loop. The variance floor is 1e-6.
+
+`compare_precise_precalculated_slots(first, second)` consumes two prepared
+sets and runs the two directional 12-slot candidate passes before applying
+the recovered bidirectional reducer.
+
+For a complete independent +0x20 pipeline from 4096-point magnitude frames,
+`buildbarks_bands.py` exposes:
+
+- `prepare_buildbarks_precalculated_slots()` — BuildBarks byte descriptors
+  followed by the explicit PrecisePrecalculate stage.
+- `compare_buildbarks_precalculated_spectrum_frames()` — compare two
+  magnitude-frame arrays through the explicit preparation and comparison
+  stages.
+- `compare_buildbarks_precalculated_sample_streams()` — the same route
+  starting from already-decoded mono float samples.
+
+These functions make the byte-widening and rolling-stat stage visible in
+the independent reference instead of hiding it inside the pairwise
+comparison wrapper. They still use NumPy FFTs and reference arithmetic, not
+the native IPP/AVX numerical implementation.
