@@ -113,6 +113,21 @@ def test_unsupported_format_and_channel_codes_are_rejected():
         )
 
 
+def test_source_sample_codes_require_exact_native_element_widths():
+    with pytest.raises(TypeError):
+        convert_pcm_frames_to_mono_float32(
+            np.array([1], dtype=np.uint8), sample_format_code=1, channel_layout_code=1
+        )
+    with pytest.raises(TypeError):
+        convert_pcm_frames_to_mono_float32(
+            np.array([1], dtype=np.int16), sample_format_code=1, channel_layout_code=1
+        )
+    with pytest.raises(TypeError):
+        convert_pcm_frames_to_mono_float32(
+            np.array([0.5], dtype=np.float64), sample_format_code=3, channel_layout_code=1
+        )
+
+
 def test_pcm_shape_and_numeric_type_are_validated():
     with pytest.raises(ValueError):
         convert_pcm_frames_to_mono_float32(
