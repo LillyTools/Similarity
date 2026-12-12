@@ -12,7 +12,7 @@ def test_utf16le_encoder_handles_korean_and_supplementary_characters():
 
 
 def test_utf16le_encoder_preserves_lone_surrogates():
-    assert utf16le_code_units("\\ud800").tolist() == [0xD800]
+    assert utf16le_code_units(chr(0xD800)).tolist() == [0xD800]
 
 
 def test_identical_four_tag_strings_score_one():
