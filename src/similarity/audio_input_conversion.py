@@ -80,21 +80,17 @@ def _as_pcm_frame_matrix(
         raise ValueError("pcm_samples must be interleaved 1-D data or a 2-D frame matrix")
 
     if sample_format_code == 1:
-        if values.dtype.kind not in "iu":
-            raise TypeError("sample format code 1 requires signed 8-bit integer values")
-        if values.size and (np.min(values) < -128 or np.max(values) > 127):
-            raise ValueError("sample format code 1 values must be in [-128, 127]")
+        if values.dtype != np.dtype(np.int8):
+            raise TypeError("sample format code 1 requires numpy.int8 samples")
         values = values.astype(np.float32)
     elif sample_format_code == 2:
-        if values.dtype.kind not in "iu":
-            raise TypeError("sample format code 2 requires signed 16-bit integer values")
-        if values.size and (np.min(values) < -32768 or np.max(values) > 32767):
-            raise ValueError("sample format code 2 values must be in [-32768, 32767]")
+        if values.dtype != np.dtype(np.int16):
+            raise TypeError("sample format code 2 requires numpy.int16 samples")
         values = values.astype(np.float32)
     else:
-        if values.dtype.kind != "f":
-            raise TypeError("sample format code 3 requires floating-point samples")
-        values = values.astype(np.float32)
+        if values.dtype != np.dtype(np.float32):
+            raise TypeError("sample format code 3 requires numpy.float32 samples")
+        values = np.ascontiguousarray(values, dtype=np.float32)
 
     if not np.isfinite(values).all():
         raise ValueError("PCM samples must be finite")
