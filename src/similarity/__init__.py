@@ -1,4 +1,4 @@
-""""Independent audio similarity research components."""
+"""Independent audio similarity research components."""
 
 from .audio_correlation import MatchResult, best_match, normalized_cross_correlation
 from .fft_correlation import (
@@ -14,6 +14,12 @@ from .native_pearson import correlate_pearson_candidates, correlate_pearson_cand
 from .precise_aggregation import precise_12_slot_bidirectional_score, precise_23_part_score
 from .precise_slot_candidates import compose_precise_slot_candidates, native_slot_pearson_candidates
 from .precise_window_stats import SlidingFeatureStatistics, prepare_sliding_feature_statistics
+from .precise_prepared_comparison import (
+    Prepared12Comparison,
+    Prepared23Comparison,
+    compare_prepared_12_slot_features,
+    compare_prepared_23_part_features,
+)
 from .buildbarks_bands import (
     BuildBarksBand,
     BuildBarksBandStatistics,
@@ -43,6 +49,10 @@ __all__ = [
     "native_slot_pearson_candidates",
     "SlidingFeatureStatistics",
     "prepare_sliding_feature_statistics",
+    "Prepared12Comparison",
+    "Prepared23Comparison",
+    "compare_prepared_12_slot_features",
+    "compare_prepared_23_part_features",
     "BuildBarksBand",
     "BuildBarksBandStatistics",
     "buildbarks_band_statistics",
