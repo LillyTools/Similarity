@@ -201,9 +201,9 @@ def downsample_integer_rate_ratio(
     ratio accumulates that many consecutive mono samples and multiplies by
     the reciprocal ratio. Incomplete trailing groups are not emitted.
 
-    This helper intentionally rejects non-integer ratios. Similarity.exe uses
-    a separate fractional-phase callback for those rates; that callback is
-    documented in docs/native-loadsound.md but is not yet exposed here.
+    This helper intentionally rejects non-integer ratios. Use
+    resample_fractional_rate_ratio() for the separate fractional-phase
+    callback.
     """
     for value, name in (
         (source_sample_rate, "source_sample_rate"),
