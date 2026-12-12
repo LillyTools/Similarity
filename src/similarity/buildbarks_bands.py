@@ -326,6 +326,8 @@ def finalize_buildbarks_descriptors(raw_descriptors):
 
 def prepare_buildbarks_feature_slots(magnitude_frames):
     """Return twelve widened float32 descriptor arrays ready for +0x20."""
+    import numpy as np
+
     raw = buildbarks_temporal_features(magnitude_frames)
     quantized = finalize_buildbarks_descriptors(raw)
     widened = quantized.astype(np.float32)
