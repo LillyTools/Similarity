@@ -126,14 +126,14 @@ backend. Do not describe this CFFT frame-generation stage as a cache lookup.
 **Observed:**
 
 - It requires at least 16384 input float elements.
-- It initializes a working vector with zero and adds four successive 2048-float source blocks elementwise through `0x140001c80`.
+- It initializes a five-slot working ring (five 2048-float spectra) to zero. Four successive 2048-float magnitude frames are added into the first slot through `0x140001c80`.
 - It loads twelve upper frequency edges from `.rdata` and iterates them to create twelve frequency intervals.
 - For edge frequency `f`, the code calculates `floor(f*2048/11025)` using integer reciprocal-multiply arithmetic. The final 11025 Hz edge maps to bin 2048.
 - The exact frequency and bin tables are documented in [native-bark-bands.md](native-bark-bands.md).
-- Each frequency interval is used as a slice for helper `0x140001a40`, followed by centered/scaled scalar processing with per-band statistic arrays.
+- It maintains rolling four-frame spectrum sums. Each new frame updates the ring by subtracting the outgoing frame with `0x140001dd0` and adding the incoming frame with `0x140001e00`. It compares the current sum with the four-frame aggregate from four frame positions earlier. Each frequency interval is passed to the cross-product helper `0x140001a40`, then centered and scaled with the matching per-band means and inverse-standard-deviation values.
 - Helper `0x1408f3130` processes the same twelve ranges and invokes dispatched helper `0x140001e30` on each band slice. When the returned scalar exceeds `1e-6`, it applies `sqrt(n/(n-1))/statistic`.
 
-**Interpretation:** the twelve table values are frequency-band upper edges for BuildBarks. Their boundaries and bin conversion are confirmed. The selected native implementation behind `0x140001e30` computes the mean and sample standard deviation for each band. `0x1408f3130` converts the sample standard deviation to inverse population standard deviation using `sqrt(n/(n-1))/sample_std` when the sample standard deviation exceeds `1e-6`; otherwise it preserves the small value. PreciseBuild's twelve output descriptors map one-to-one to these twelve BuildBarks bands in the same ascending frequency order. BuildBarks appends one output to the current descriptor per band iteration (descriptor pointer advances by 0x18 bytes for each of the twelve bands), and PreciseBuild later iterates those same twelve descriptors in order. The slot-to-band mapping is therefore established for this executable.
+**Interpretation:** the twelve table values are frequency-band upper edges for BuildBarks. Their boundaries and bin conversion are confirmed. The selected native implementation behind `0x140001e30` computes the mean and sample standard deviation for each band. `0x1408f3130` converts the sample standard deviation to inverse population standard deviation using `sqrt(n/(n-1))/sample_std` when the sample standard deviation exceeds `1e-6`; otherwise it preserves the small value. PreciseBuild's twelve output descriptors map one-to-one to these twelve BuildBarks bands in the same ascending frequency order. BuildBarks appends one output to the current descriptor per band iteration (descriptor pointer advances by 0x18 bytes for each of the twelve bands), and PreciseBuild later iterates those same twelve descriptors in order. Each descriptor is a time series of lag-four, four-frame-window Pearson values for that band, with N-7 samples for N input magnitude frames.
 
 ## 5. CalculateFFTDeflection
 
