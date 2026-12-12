@@ -33,6 +33,7 @@ See [prepared-feature-comparison.md](docs/prepared-feature-comparison.md) for th
 - src/similarity/audio_correlation.py — direct CPU Pearson correlation baseline.
 - src/similarity/audio_input_conversion.py — recovered LoadSound PCM conversion, mono downmix coefficients, exact/fractional resampling references, activity-start selection, and default decoder registry metadata.
 - src/similarity/fft_deflection.py — recovered 4096/4096 CFFT temporal spectrum buckets, frequency-bin weighting, and ten adjacent-segment Pearson values.
+- src/similarity/skeleton_features.py — recovered 100 fixed-width waveform moment buckets and the native 1/(2n) scalar formula.
 - src/similarity/native_pearson.py — recovered Pearson formula plus correlate_pearson_candidates_auto().
 - src/similarity/fft_correlation.py — 512-point block FFT, full DFT, tiled overlap-save DFT and target-5-inspired route planner.
 - src/similarity/opencl_audio.py — direct-parallel OpenCL baseline.
@@ -45,6 +46,7 @@ See [prepared-feature-comparison.md](docs/prepared-feature-comparison.md) for th
 - src/similarity/correlogram_bands.py — recovered 23-band adjacent-frame Pearson correlation, min/max normalization, byte quantization, and +0x28 comparison preparation from decoded samples or complex 2048-point FFT outputs.
 - src/similarity/buildbarks_bands.py — recovered BuildBarks frequency edges, five-slot rolling four-frame spectral sums, twelve lag-four per-band Pearson time series, PreciseBuild byte finalization, and +0x20 comparison adapters.
 - tests/test_fft_deflection.py — CalculateFFTDeflection's temporal segment, weighted spectrum, threshold, and sample-stream regression tests.
+- tests/test_skeleton_features.py — CalculateSkeleton's fixed bucket width, partial bucket, scaling formula, and input-boundary tests.
 - src/similarity/kernels/fft_correlation.cl — independent OpenCL C kernels.
 - docs/reverse-engineering-notes.md — binary and algorithm analysis.
 - docs/native-correlatepearson-math.md — recovered CorrelatePearson formula and evidence.
