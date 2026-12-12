@@ -24,10 +24,11 @@ at outer offset `+0x10`. It contains four MSVC-style wide-string objects at
 
 The helper checks capacity against 8 and chooses either inline storage or
 the heap pointer. It compares elements using 16-bit word loads, establishing
-UTF-16 code units. The four slot offsets are proven by the 0x20-byte stride. The producer
-`0x1408f9b90` now establishes that slot +0x08 is the filename stem without
-the final extension. The other three slots retain neutral names because
-their source-record fields have not yet been mapped to semantic properties.
+UTF-16 code units. The four slot offsets are proven by the 0x20-byte stride.
+Producer `0x1408f9b90` establishes that slot +0x08 is the filename stem
+without the final extension. The fixed GetInfo-buffer copy sequence also
+establishes how the other three slots receive their source strings; their
+semantic labels remain a separate question.
 
 ## 3. Scalar string similarity — helper 0x1408f9940
 
@@ -122,10 +123,10 @@ A zero active-weight sum yields zero. Constants are float32 0.15 at
   handling, swaps, fallbacks, active weights, and invalid inputs.
 
 The reference reproduces the observed comparison structure but not native
-loop scheduling or exact low-bit floating-point behavior. Slot +0x08 is now
-identified as the filename stem. The identities of slots +0x28, +0x48, and
-+0x68 remain unknown; their weights, cross-pairing, and filename fallback
-rules are recovered.
+loop scheduling or exact low-bit floating-point behavior. Slot +0x08 is the
+filename stem. The source-to-slot copy order for +0x28, +0x48, and +0x68 is
+also recovered. The exact semantic names of those three decoded strings are
+not proven from the supplied main executable.
 
 
 ## 6. Producer-side metadata path — what is and is not mapped
@@ -226,10 +227,59 @@ neutral; do not infer their identity from the public field list.
 | CompareFile string-key lookup | Observed at `0x1409097b0` |
 | Copy of selected 0x38 metadata structure | Observed at `0x1408f9f00` |
 | Slot +0x08 | Filename stem without final extension | Producer function 0x1408f9b90 |
-| Slots +0x28/+0x48/+0x68 | Copy source fields at same offsets | Producer copy observed; semantic names unresolved |
+| Slots +0x28/+0x48/+0x68 | GetInfo +0x20c/+0x40c/+0x0c respectively | Binary-observed copy order; semantic labels inferred, not confirmed |
 | Case-folding/normalization before those four strings are populated | Not established by this path |
 
-Next, trace the source-record writers for fields `+0x28`, `+0x48`, and
-`+0x68` to identify their property names. A controlled scripting-API dump
-can assist validation, but a value match alone is not proof without tracing
-the native source assignments.
+Next, inspect the companion decoder's GetInfo producer or capture a
+controlled GetInfo response from the original app to confirm whether the
+three strings are Title, Artist, Album in that order. The main executable
+already establishes the fixed-buffer offsets and the source-to-slot copies.
+
+
+### Fixed-size GetInfo payload and exact source-to-slot order
+
+The other three source strings are now traced to the fixed-size
+`CAudioDecoder::GetInfo` response consumed by `InnerPrepareFile`.
+
+The main executable requests a `0x60c`-byte payload at callsite
+`0x1408feac6`. It reads three text buffers, each with a 0x200-byte stride:
+
+| GetInfo payload offset | Source record destination | Tags comparison slot |
+|---:|---:|---:|
+| `+0x0c` | `+0x68` | inner `+0x68` |
+| `+0x20c` | `+0x28` | inner `+0x28` |
+| `+0x40c` | `+0x48` | inner `+0x48` |
+
+The copy instructions in `InnerPrepareFile` establish this non-sequential
+assignment:
+
+- GetInfo `+0x20c` is copied to the source record's `+0x28`;
+- GetInfo `+0x40c` is copied to the source record's `+0x48`;
+- GetInfo `+0x0c` is copied to the source record's `+0x68`.
+
+The filename-stem producer then copies these three source fields unchanged
+to the matching inner comparison offsets. Thus the **source-to-slot memory
+mapping is binary-observed**, even though the values' semantic identities
+are not encoded in the main executable's copy instructions.
+
+**Semantic labels — high-confidence inference, not a proven companion ABI:**
+the most consistent interpretation is that the three GetInfo strings are
+ordered Title, Artist, Album. Under that interpretation the Tags slots are:
+
+| Tags slot | Candidate meaning | Weight |
+|---|---|---:|
+| `+0x08` | Filename stem | 0.15 |
+| `+0x28` | Artist (GetInfo string 2) | 0.30 |
+| `+0x48` | Album (GetInfo string 3) | 0.15 |
+| `+0x68` | Title (GetInfo string 1) | 0.40 |
+
+This assignment agrees with the public Tags field list and the relative
+native weights, but the companion process that creates the `0x60c` GetInfo
+payload was not supplied. The main executable treats the three 0x200-byte
+buffers as opaque strings. Do not promote Title/Artist/Album into confirmed
+field labels until the companion ABI or a controlled original-app test
+confirms their order.
+
+The same GetInfo response size is requested at additional call sites
+`0x1408f7c35`, `0x140910695`, and `0x1409201a5`; the examined
+main-executable paths do not relabel those text buffers.
