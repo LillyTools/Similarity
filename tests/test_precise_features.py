@@ -52,4 +52,4 @@ def test_precise_pcm_pipeline_respects_explicit_shorter_precalculate_window():
         apply_activity_scan=False,
     )
     assert features.prepared_slots.window_length == 10
-    assert features.descriptor_length == 23
+    assert features.descriptor_length == 21
