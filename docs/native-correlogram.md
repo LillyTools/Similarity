@@ -54,7 +54,7 @@ Observed behavior:
   very small values; the independent implementation preserves the equation,
   not bitwise-identical rounding.
 
-The exact native window coefficient equation is still under investigation.
+The native window coefficient equation is the symmetric Hann window, recovered from the paired cosine recurrence in CFFT::Init.
 The FFT length, overlap, input/output bin counts, DC omission, windowing stage,
 and magnitude equation are established.
 
@@ -152,7 +152,7 @@ The helper's operation is now resolved: it computes per-row min/max, conditional
 
 Still unresolved:
 
-- the exact cosine-series coefficients/window type produced by CFFT::Init;
+- decoder output format, sample-rate conversion, channel handling, and amplitude preprocessing;
 - decoded PCM channel handling, resampling, normalization, and silence policy;
 - end-to-end parity with the original app's Precise score.
 
@@ -199,8 +199,9 @@ The independent implementation now exposes:
   recovered +0x28 path and its 23-part score reducer.
 
 These additions reproduce this stage after the CFFT magnitude-frame input.
-The exact CFFT window coefficients and preceding PCM decoder/resampler remain
-unresolved. The implementation models the common MXCSR round-to-nearest-even
+The independent code now generates the recovered symmetric Hann window.
+The preceding PCM decoder/resampler and bitwise parity with the vendor's
+recurrence/FFT backend remain unresolved. The implementation models the common MXCSR round-to-nearest-even
 setting; other process rounding-control modes can alter byte conversion at
 half-integer boundaries.
 
