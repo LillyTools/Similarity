@@ -5,10 +5,7 @@ implemented native-style candidate and aggregation primitives.
 
 ## Scope boundary
 
-The new APIs consume **already-prepared feature vectors**. They do not decode
-audio, resample PCM, create FFT frames, generate the 12 descriptor arrays, or
-recreate the cache. In particular, they must not be given decoded PCM samples
-and described as a complete Precise implementation.
+The low-level comparison APIs consume **already-prepared feature vectors**. In addition, the repository now has separate +0x28 and +0x20 sample-stream adapters that create the corresponding descriptor arrays from already-decoded mono float samples using independent Hann/NumPy FFT references. These adapters do not decode audio files, resample/downmix channels, or claim bit-identical parity with the vendor FFT/IPP implementation.
 
 The executable has two alternate prepared-data layouts in
 `CAudioComparer::CalculatePrecise`: a `+0x28` path that partitions vectors
@@ -45,9 +42,10 @@ tail lengths, the candidate matrix, and whether the arguments were reordered.
    bidirectional 12-slot score formula.
 
 The window length is configurable for controlled tests, but the native
-executable uses M=300. The exact semantic mapping of the twelve descriptors
-to the twelve BuildBarks frequency bands has not been proven; inputs are
-therefore described as ordered slots, not named bands.
+executable uses M=300. The twelve descriptor slots map one-to-one to the
+BuildBarks bands in ascending frequency order. The band mapping is established
+by the BuildBarks loop's 0x18-byte output descriptor stride and PreciseBuild's
+matching twelve-slot finalizer.
 
 ## Validation
 
@@ -61,7 +59,7 @@ the original application.
 ## BuildBarks-generated slots
 
 The repository now includes a reference producer for the +0x20 path from
-already-prepared 4096-point magnitude frames. See
+already-decoded mono float samples or prepared 4096-point magnitude frames. See
 `docs/native-bark-bands.md` and `buildbarks_temporal_features()` in
 `src/similarity/buildbarks_bands.py`. It generates twelve per-band temporal
 Pearson sequences by comparing rolling four-frame spectrum sums four frames
