@@ -38,7 +38,7 @@ See [prepared-feature-comparison.md](docs/prepared-feature-comparison.md) for th
 - src/similarity/skeleton_features.py — recovered 100 fixed-width waveform moment buckets and the native 1/(2n) scalar formula.
 - src/similarity/content_comparison.py — native scalar Pearson edge cases and the 0.6/0.2/0.2 spectrum/Skeleton/Deflection weighted-RMS score.
 - src/similarity/sequence_similarity.py — UTF-16 contiguous-substring occurrence similarity for native Tags comparisons.
-- src/similarity/tag_comparison.py — four-field Tags score with mutual field swapping, missing-field fallback, and active weights.
+- src/similarity/tag_comparison.py — four-field Tags score with mutual field swapping, missing-field fallback, active weights, and the recovered filename-stem producer.
 - src/similarity/native_pearson.py — recovered Pearson formula plus correlate_pearson_candidates_auto().
 - src/similarity/fft_correlation.py — 512-point block FFT, full DFT, tiled overlap-save DFT and target-5-inspired route planner.
 - src/similarity/opencl_audio.py — direct-parallel OpenCL baseline.
@@ -55,7 +55,7 @@ See [prepared-feature-comparison.md](docs/prepared-feature-comparison.md) for th
 - tests/test_skeleton_features.py — CalculateSkeleton's fixed bucket width, partial bucket, scaling formula, and input-boundary tests.
 - tests/test_content_comparison.py and tests/test_content_features.py — CompareFile's three Pearson components and joined LoadSound-to-Content PCM pipeline.
 - tests/test_precise_features.py — joined LoadSound-to-BuildBarks-to-PrecisePrecalculate PCM pipeline.
-- tests/test_sequence_similarity.py and tests/test_tag_comparison.py — UTF-16 substring matching, four-field Tags behavior, and edge cases.
+- tests/test_sequence_similarity.py and tests/test_tag_comparison.py — UTF-16 substring matching, four-field Tags behavior, filename-stem construction, and edge cases.
 - src/similarity/kernels/fft_correlation.cl — independent OpenCL C kernels.
 - docs/reverse-engineering-notes.md — binary and algorithm analysis.
 - docs/native-correlatepearson-math.md — recovered CorrelatePearson formula and evidence.
