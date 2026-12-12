@@ -62,6 +62,16 @@ from .correlogram_bands import (
     prepare_correlogram_feature_vector_from_samples,
     compare_correlogram_sample_streams,
 )
+from .fft_deflection import (
+    FFTDeflectionFeatures,
+    FFT_DEFLECTION_FFT_LENGTH,
+    FFT_DEFLECTION_HOP_LENGTH,
+    FFT_DEFLECTION_MAX_INPUT_SAMPLES,
+    FFT_DEFLECTION_TIME_SEGMENTS,
+    FFT_DEFLECTION_OUTPUT_COUNT,
+    calculate_fft_deflection_features,
+    calculate_fft_deflection_from_samples,
+)
 from .buildbarks_bands import (
     BuildBarksBand,
     BuildBarksBandStatistics,
@@ -150,4 +160,12 @@ __all__ = [
     "prepare_buildbarks_feature_slots_from_samples",
     "compare_buildbarks_spectrum_frames",
     "compare_buildbarks_sample_streams",
+    "FFTDeflectionFeatures",
+    "FFT_DEFLECTION_FFT_LENGTH",
+    "FFT_DEFLECTION_HOP_LENGTH",
+    "FFT_DEFLECTION_MAX_INPUT_SAMPLES",
+    "FFT_DEFLECTION_TIME_SEGMENTS",
+    "FFT_DEFLECTION_OUTPUT_COUNT",
+    "calculate_fft_deflection_features",
+    "calculate_fft_deflection_from_samples",
 ]
