@@ -92,22 +92,12 @@ def prepare_content_features_from_pcm(
     source_rate = _validate_sample_rate(source_sample_rate, "source_sample_rate")
     target_rate = _validate_sample_rate(target_sample_rate, "target_sample_rate")
 
-    channels = LOADSOUND_SOURCE_CHANNEL_COUNTS.get(int(channel_layout_code))
-    if channels is None:
-        # Delegate the authoritative error message and type checks to the
-        # converter; this branch only provides source frame-count diagnostics.
-        converted = convert_pcm_frames_to_mono_float32(
-            pcm_samples,
-            sample_format_code=sample_format_code,
-            channel_layout_code=channel_layout_code,
-        )
-        channels = LOADSOUND_SOURCE_CHANNEL_COUNTS[int(channel_layout_code)]
-    else:
-        converted = convert_pcm_frames_to_mono_float32(
-            pcm_samples,
-            sample_format_code=sample_format_code,
-            channel_layout_code=channel_layout_code,
-        )
+    converted = convert_pcm_frames_to_mono_float32(
+        pcm_samples,
+        sample_format_code=sample_format_code,
+        channel_layout_code=channel_layout_code,
+    )
+    channels = LOADSOUND_SOURCE_CHANNEL_COUNTS[int(channel_layout_code)]
 
     raw = np.asarray(pcm_samples)
     if raw.ndim == 1:
@@ -117,7 +107,7 @@ def prepare_content_features_from_pcm(
     else:
         source_frame_count = int(raw.shape[0])
 
-    ratio_integer, remainder = divmod(source_rate, target_rate)
+    _, remainder = divmod(source_rate, target_rate)
     if remainder == 0:
         mono = downsample_integer_rate_ratio(
             converted,
