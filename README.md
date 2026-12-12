@@ -31,7 +31,7 @@ See [prepared-feature-comparison.md](docs/prepared-feature-comparison.md) for th
 ## Main modules
 
 - src/similarity/audio_correlation.py — direct CPU Pearson correlation baseline.
-- src/similarity/audio_input_conversion.py — recovered LoadSound PCM conversion, mono downmix coefficients, exact/fractional resampling references, and activity-start selection.
+- src/similarity/audio_input_conversion.py — recovered LoadSound PCM conversion, mono downmix coefficients, exact/fractional resampling references, activity-start selection, and default decoder registry metadata.
 - src/similarity/native_pearson.py — recovered Pearson formula plus correlate_pearson_candidates_auto().
 - src/similarity/fft_correlation.py — 512-point block FFT, full DFT, tiled overlap-save DFT and target-5-inspired route planner.
 - src/similarity/opencl_audio.py — direct-parallel OpenCL baseline.
@@ -53,7 +53,7 @@ See [prepared-feature-comparison.md](docs/prepared-feature-comparison.md) for th
 - docs/native-bark-bands.md — BuildBarks frequency edges, bin ranges, and per-band calculation.
 - docs/prepared-feature-comparison.md — prepared-feature comparison integration details.
 - docs/native-correlogram.md — recovered 23-band correlogram, CFFT magnitude handoff, and byte-quantization finalizer.
-- docs/native-loadsound.md — LoadSound source-format table, mono/stereo/5.1/7.1 conversion coefficients, integer and fractional resampling callbacks, decoder subsystem, and remaining trim/selection unknowns.
+- docs/native-loadsound.md — LoadSound source-format table, mono/stereo/5.1/7.1 conversion coefficients, integer/fractional resampling callbacks, activity-start scan, decoder IDs/defaults, and remaining codec-selection unknowns.
 
 ## GPU validation
 
