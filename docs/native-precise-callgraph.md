@@ -652,3 +652,103 @@ candidate[k] = clamp((dot(X[k:k+M], y)/M - mean_x[k]*mean_y)
 The operation sequence and data flow establish a Pearson coefficient for every valid search offset, retaining only non-negative values. The reference-side scalar statistics come from the same centered reference window. The reverse direction is run separately with the source roles exchanged, and may therefore produce a different candidate-vector length. Each direction is reduced to scalar slot metrics before the final bidirectional score.
 
 The independent high-level implementation is `native_slot_pearson_candidates()` in `src/similarity/precise_slot_candidates.py`. It accepts optional raw dot products for CPU/GPU FFT integration.
+
+
+### 6.3.5 PrecisePrecalculate — byte widening and per-side statistics
+
+The caller at `0x140906e20–0x140906eab` establishes the actual arrays
+passed into the alternate `+0x20` comparison path. Each object holds twelve
+24-byte vector descriptors at its `+0x20` feature collection. The first
+descriptor's byte length is checked against the native window length
+`M=300`; the caller then iterates all twelve descriptors.
+
+The CPU-dispatched helper `0x140001ce0` is an unsigned-byte-to-float32
+conversion. Its AVX implementations (including `0x140013340` and
+`0x140013520`) use unsigned byte loads / `vpmovzxbd` and convert the
+integers to float32. They do not divide or normalize the values: byte value
+`b` becomes float32 value `float(b)`. The other dispatch targets call
+corresponding IPP conversion helpers.
+
+The caller prepares the first side explicitly:
+
+1. Reserve one float32 buffer for each of its twelve byte descriptors.
+2. Widen each unsigned-byte descriptor to float32 with `0x140001ce0`.
+3. Call `0x1408f06e0` per slot to build rolling statistics with M=300.
+4. Store the first moment/mean vector in local descriptor group
+   `[rbp+0x5a0]` and the inverse-standard-deviation vector in
+   `[rbp+0x480]`.
+
+It then calls `PrecisePrecalculate` (`0x1408f16a0`) for the other side.
+The five arguments are:
+
+| Argument | Meaning |
+|---|---|
+| RCX | source side's array of twelve byte-vector descriptors |
+| RDX | destination array of twelve float32 feature vectors |
+| R8D | rolling window length M (300 in this executable) |
+| R9 | output array of twelve rolling-mean vectors |
+| stack +0x20 | output array of twelve inverse-standard-deviation vectors |
+
+For each slot, `PrecisePrecalculate` reserves a float32 destination of the
+same element count, calls `0x140001ce0` to widen the byte descriptor, then
+calls `0x1408f06e0` to prepare the two rolling-stat vectors. In the caller,
+the second side's converted feature vectors occupy local group
+`[rbp+0x360]`, its means occupy `[rbp+0x240]`, and its inverse-standard-
+deviation vectors occupy `[rbp+0x120]`.
+
+### 6.3.6 Exact outputs of rolling-stat helper 0x1408f06e0
+
+The helper receives one float32 descriptor X of length N, window M, and two
+output vector descriptors. Both output vectors have N-M+1 elements.
+
+The first output (the R9 argument) is the rolling mean:
+
+```text
+mean[k] = sum(X[k:k+M]) / M
+```
+
+The second output (the fifth stack argument) is the inverse standard
+deviation:
+
+```text
+mean_square[k] = sum(X[k:k+M]^2) / M
+variance[k] = max(mean_square[k] - mean[k]^2, 1e-6)
+inverse_std[k] = 1 / sqrt(variance[k])
+```
+
+Evidence for output order is visible in the helper: it writes the first
+moment to the R9-provided vector and the second moment to the fifth-argument
+vector, scales both by 1/M, squares the mean vector, subtracts it from the
+second-moment vector, applies the 1e-6 floor, square root, and reciprocal.
+The exact helper call order is also preserved by the independent
+`prepare_sliding_feature_statistics()` reference.
+
+### 6.3.7 Caller-side array mapping into the two directions
+
+The first directional call to `0x1408f13c0` receives:
+
+| Argument | Local group |
+|---|---|
+| RCX | first side float32 descriptors `[rbp]` |
+| RDX | first side rolling means `[rbp+0x5a0]` |
+| R8 | first side inverse-standard-deviation vectors `[rbp+0x480]` |
+| R9 | second side float32 descriptors `[rbp+0x360]` |
+| stack +0x20 | second side rolling means `[rbp+0x240]` |
+| stack +0x28 | second side inverse-standard-deviation vectors `[rbp+0x120]` |
+| stack +0x30 | M=300 |
+
+The second call swaps the two sides. This matches the two directional
+candidate matrices represented by the independent
+`compare_precise_precalculated_slots()` API.
+
+The new `src/similarity/precise_precalculate.py` module exposes
+`prepare_precise_precalculate_slots()`: it validates twelve byte-valued
+descriptors, widens them to float32, and creates rolling mean / inverse
+standard-deviation vectors. It also exposes
+`compare_precise_precalculated_slots()` to build both directional candidate
+matrices and apply the recovered 12-slot score reducer.
+
+**Validation boundary:** the byte-to-float conversion, rolling-statistics
+math, descriptor array roles, and both directions are now mapped. This does
+not identify the semantic names of the twelve descriptors, nor establish
+bit-identical output to the application's dispatched IPP/AVX arithmetic.
