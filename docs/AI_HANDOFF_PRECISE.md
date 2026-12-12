@@ -629,8 +629,9 @@ The repository now implements this reference in
 - 2048/1024 convenience: `correlogram_magnitude_frames_from_samples()`
 - 4096/2048 convenience: `precise_build_magnitude_frames_from_samples()`
 
-The 23-band path can now start from an already-decoded mono float sample stream
-through `prepare_correlogram_feature_vector_from_samples()` and
+The 23-band path can now start from an already-decoded one-dimensional float
+sample stream (the reference adapter assumes one channel) through
+`prepare_correlogram_feature_vector_from_samples()` and
 `compare_correlogram_sample_streams()`. This reference uses NumPy rfft.
 It does not implement audio file decoding, channel conversion, the native
 resampler, amplitude scaling, or LoadSound's amplitude-dependent trim policy. It is not bit-identical to the vendor FFT:
@@ -766,12 +767,15 @@ PreciseBuild route is 22050 samples/s and uses 32-bit float sample elements.
 The BuildBarks upper frequency edge of 11025 Hz is exactly the Nyquist edge
 for this stream.
 
-**Still unknown:** whether tuple field `1` specifically means mono, the exact
-decoder formats and codec path, channel conversion/downmix, resampling filter,
-absolute amplitude scaling, and the exact activity-dependent trim/index rule.
-The LoadSound scan uses absolute sample magnitudes, rolling sums, threshold
-comparisons, and a vector-start shift; do not replace it with a guessed
-generic silence-trimming implementation.
+**Still unknown:** which decoder backend is selected for an individual file,
+whether tuple field `1` specifically means mono, channel conversion/downmix,
+resampling filter, absolute amplitude scaling, and the exact activity-dependent
+trim/index rule. The executable does contain decoder class/mapping names and
+backend labels for WMF, MMF, DirectShow, ACM, FLAC, Monkey Audio, Musepack,
+Ogg Vorbis, WavPack, QuickTime, Core Audio, Opus, and TTA; see
+[native-loadsound.md](native-loadsound.md). The LoadSound scan uses absolute
+sample magnitudes, rolling sums, threshold comparisons, and a vector-start
+shift; do not replace it with a guessed generic silence-trimming implementation.
 
 The independent sample-stream APIs remain float-array references. They do
 not claim to reproduce the proprietary file decoder or resampler.
