@@ -320,6 +320,20 @@ The client-side protocol is now traced across `Open`, `GetInfo`,
   reads a 32-bit status, and on status zero reads a 12-byte result block
   into the decoder object's state. The fields in that 12-byte block have
   not yet been assigned proven meanings.
+- The 12-byte Open result is stored contiguously at decoder-object
+  offsets `+0x08..+0x13` (an 8-byte field followed by a 4-byte field).
+  `CAudioDecoder::Close` clears these twelve bytes before sending its close
+  request. Their internal meaning is still unknown; the three words must not
+  be interpreted as decoder IDs or mapping tokens without further evidence.
+- `CAudioDecoder::Close` (`0x1408b86f0`) sends command `3`, expects
+  response code `3`, and checks a zero 32-bit status. After a successful
+  close response it calls `CDecoderLink::PurgeMapping`
+  (`0x1408bc4d0`).
+- `CDecoderLink::PurgeMapping` returns immediately when its tracked mapping
+  size/capacity field is at most `0x100000` bytes. Above that threshold it
+  sends command `10`, expects response `10`, reads a zero status, then
+  closes and clears its local mapping handles/state. This is a mapping
+  lifecycle operation, not codec selection.
 - `CAudioDecoder::GetInfo` (`0x1408b92b0`) sends command `4`, expects
   response code `4`, reads a 32-bit status, and on status zero reads
   `0x60c` bytes into the caller-provided info buffer. The conversion
