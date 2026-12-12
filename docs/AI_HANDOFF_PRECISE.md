@@ -130,7 +130,7 @@ These names were found in the binary's embedded strings/type information. Their 
 - `CAudioAnalyzer::GetCache`
 - `CAudioAnalyzer::PrepareCache`
 
-**Interpretation warning:** names such as `BuildBarks` suggest Bark-related frequency-band processing, but the precise frequency boundaries, filter shapes, scaling, frame size, hop length, channel handling, and data layout have not been recovered. `CalculateFFTDeflection` and `CalculateSkeleton` must not be assigned guessed definitions without disassembly or controlled tests.
+**Correction (2026-12-12):** BuildBarks' twelve frequency edges, 2048-bin partition, four-frame rolling sums, four-frame-lag Pearson sequence, and descriptor-to-band mapping are now recovered and independently implemented. Remaining input-side unknowns are PCM decoding, resampling, channel layout, amplitude normalization, and exact vendor FFT numerical parity. `CalculateFFTDeflection` still requires separate analysis.
 
 ## 5. The strongest recovered part: embedded OpenCL correlation kernel
 
@@ -310,7 +310,7 @@ Still unresolved:
 - Full PCM decoding/canonicalization, vendor FFT numerical parity, and end-to-end Precise score parity.
 - Actual OpenCL device execution and performance.
 
-Do not infer that the native transform is a named third-party FFT library. Do not equate the 12 descriptors with the 12 Bark bands without tracing their data pointers.
+Do not infer that the native FFT backend is a named third-party library. The twelve BuildBarks descriptor slots are confirmed to map to the twelve bands in ascending frequency order.
 
 
 
@@ -353,13 +353,13 @@ These are the most important unanswered Precise questions:
 1. **Input decoding and canonicalization:** what exact PCM representation enters `LoadSound`? Sample rate conversion? Channel averaging or separate-channel processing? Normalization? Silence trimming?
 2. **`PrecisePrecalculate`:** what arrays are produced, and what are their dimensions and meanings?
 3. **`PreciseBuild`:** how does decoded audio become the final per-file feature data?
-4. **`BuildBarks`:** exact Bark band boundaries, filters, scaling, and aggregation.
+4. **`BuildBarks`:** its twelve bands and temporal aggregation are reconstructed; validate float-level parity against the original program.
 5. **`CalculateFFTDeflection`:** exact spectral representation and deflection calculation.
 6. **`CalculateSkeleton`:** what the skeleton stores and how it is built.
 7. **`CalculateCorrelogram`:** how the block correlation structure is formed and parameterized.
 8. **`CalculatePrecise`:** how the two GPU reduction outputs, both matching directions, and any feature/block weights become one file-pair score.
 9. **`blocks`, `dataLen`, `filterLen`, `useDatas`, `useFilter`:** actual host-side meaning and array layouts.
-10. **Cache serialization:** exact cache schema/versioning and which Precise feature intermediates are persisted.
+10. **Cache serialization:** exact cache schema/versioning and persisted intermediate representation, if cache compatibility is required.
 
 ## 8. Recommended work order for the next AI
 
@@ -439,7 +439,7 @@ The 12-slot operand producers are now traced far enough to identify the full per
 - The reverse direction swaps search/reference roles and is evaluated separately. Its candidate count can differ from the forward count; the two candidate vectors are reduced independently to scalar metrics before the bidirectional score formula.
 - src/similarity/precise_slot_candidates.py exposes native_slot_pearson_candidates(search_features, reference_features, window_length=300, dot_products=None). The optional dot_products argument accepts raw CPU/OpenCL FFT results.
 
-The semantic identities and BuildBarks-band mapping of the twelve descriptors remain unproven. Do not label the descriptors as Bark bands simply from the matching count.
+The twelve descriptor slots are confirmed to map one-to-one to the twelve BuildBarks bands in ascending frequency order. See `docs/native-bark-bands.md`.
 
 ## 5D. Confirmed BuildBarks band statistics (2026-12-10)
 
@@ -458,7 +458,7 @@ scale = sqrt(n/(n-1)) / sample_std
 
 For values at or below 1e-6, it leaves the sample_std value unchanged. The independent `buildbarks_band_statistics()` implementation and tests preserve this edge behavior. The exact IPP symbol remains unidentified, but the statistical output contract is now established.
 
-Remaining BuildBarks work: follow the twelve mean/scale output buffers through PreciseBuild to establish their exact mapping to the twelve feature descriptors and understand the remaining per-descriptor post-processing.
+The temporal BuildBarks producer and PreciseBuild byte finalization are now implemented. Remaining work is exact parity against the original application, including the decoder/resampler contract and vendor FFT/IPP numerical behavior.
 
 ## 5D. Prepared-feature comparison integration (2026-12-12)
 
@@ -497,9 +497,7 @@ The added pytest module has not yet been run as part of the full repository
 test suite in a project checkout, and no GitHub Actions status was reported
 for the integration commits.
 
-Next work remains focused on the upstream producer path: resolve
-`CalculateCorrelogram`, `CalculateFFTDeflection`, CFFT window coefficients and PCM decode, and the
-twelve descriptor pointer mapping before attempting a PCM-to-feature builder.
+Next work should focus on the remaining end-to-end gaps: identify the LoadSound decoder/resampler/channel contract, compare the independent NumPy FFT and float32 band calculations against controlled oracle scores from the original application, and continue the separate `CalculateFFTDeflection` path.
 
 
 ## 5E. CalculateCorrelogram output finalizer and byte representation (2026-12-12)
@@ -593,9 +591,7 @@ magnitude formula in float32, but is not claimed to be bit-identical.
 
 The 2048-point path is now integrated with the 23-band pipeline through
 `prepare_correlogram_feature_vector_from_fft()` and
-`compare_correlogram_fft_frames()`. The 4096-point magnitude conversion is
-exposed through `precise_build_magnitude_frames()`; its full twelve-descriptor
-BuildBarks-to-slot path remains to be connected.
+`compare_correlogram_fft_frames()`. The 4096-point magnitude conversion is connected to the rolling BuildBarks producer, twelve byte-finalized descriptors, and the bidirectional +0x20 comparison path through `compare_buildbarks_sample_streams()`.
 
 The decoder output format, sample-rate conversion, channel handling, and
 amplitude preprocessing remain open. The native window coefficient equation
@@ -639,11 +635,7 @@ the native window coefficients are generated through a double-precision
 paired recurrence before float conversion, while the reference evaluates the
 cosine equation directly; the FFT backends may also differ numerically.
 
-For the 4096-point path, Hann framing and magnitude extraction are available,
-and the twelve descriptor slots are confirmed to map one-to-one to the twelve
-BuildBarks bands in ascending order (see section 5H). The remaining work is to
-recreate the full temporal BuildBarks output-array construction and connect
-those twelve generated feature sequences to the +0x20 comparator.
+For the 4096-point path, Hann framing, magnitude extraction, the complete mathematical BuildBarks temporal descriptor producer, per-slot byte finalization, and the +0x20 bidirectional comparison path are implemented. Remaining work is oracle parity and the decoder/resampler/channel input contract.
 
 
 ## 5H. BuildBarks descriptor-to-band mapping (2026-12-12)
@@ -665,12 +657,7 @@ Thus descriptor slot 0 corresponds to 0–200 Hz, slot 1 to 200–400 Hz, and
 so on through slot 11 to 9500–11025 Hz. This is an actual pointer/loop-order
 mapping for this executable, not an assumption based only on the shared count.
 
-The full BuildBarks temporal feature-construction math is not yet fully
-reproduced. In particular, the way the four-frame reference spectrum and
-successive comparison spectra are accumulated into the per-band output
-sequences still needs a complete data-flow implementation. The 4096-point
-Hann-framed magnitude stream and the twelve-band scalar primitives exist,
-but they are not yet connected into complete twelve descriptor arrays.
+The full mathematical temporal BuildBarks feature construction is now implemented in `buildbarks_temporal_features()`, followed by `finalize_buildbarks_descriptors()` and the +0x20 comparison adapter. The remaining limitations are numeric parity with the native IPP/FFT implementations and upstream audio decoding.
 
 
 ## 5I. Full BuildBarks temporal descriptor producer (2026-12-12)
