@@ -209,7 +209,8 @@ half-integer boundaries.
 `src/similarity/correlogram_bands.py` provides the recovered 23-edge table,
 bin conversion, and a pure reference implementation of the raw adjacent-frame
 bandwise Pearson stage. It accepts already-prepared 1,024-bin positive-frequency magnitude frames
-with DC omitted. It also accepts complex CFFT outputs through
-`prepare_correlogram_feature_vector_from_fft()` and
-`compare_correlogram_fft_frames()`. PCM decoding, exact native window
-coefficients, and the forward FFT implementation remain outside the module.
+with DC omitted, complex CFFT outputs, or already-decoded mono float samples.
+The sample adapter applies the recovered symmetric Hann window, extracts
+2048-point frames at a 1024-sample hop, and uses NumPy rfft as a reference.
+File decoding, downmixing/resampling, amplitude normalization, and exact
+vendor FFT numerical parity remain outside the module.
