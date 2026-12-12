@@ -240,3 +240,90 @@ def downsample_integer_rate_ratio(
         _multiply(totals, np.float32(1.0 / ratio)),
         dtype=np.float32,
     )
+
+
+def resample_fractional_rate_ratio(
+    mono_samples: np.ndarray,
+    *,
+    source_sample_rate: int,
+    target_sample_rate: int,
+) -> np.ndarray:
+    """Reference the LoadSound fractional-phase sample-rate callback.
+
+    The native initializer sets phase to float32(source_rate / target_rate)
+    and clears the previous-sample field to 0.0. The callback then:
+      - accumulates whole source samples while phase > 1;
+      - interpolates a boundary sample as
+        (1-phase)*previous + phase*current;
+      - emits (accumulator + boundary)/(whole_sample_count + 1);
+      - adds the rate ratio to phase, advancing the input pointer and previous
+        sample only when the resulting phase is >= 1.
+
+    Arithmetic is deliberately float32 and follows the native operation order.
+    The callback does not visibly flush a partial accumulator at EOF, so any
+    final incomplete accumulation is omitted. This is an offline reference
+    over one complete input buffer, not a stateful streaming decoder.
+    """
+    for value, name in (
+        (source_sample_rate, "source_sample_rate"),
+        (target_sample_rate, "target_sample_rate"),
+    ):
+        if isinstance(value, bool) or not isinstance(value, (int, np.integer)):
+            raise TypeError(f"{name} must be an integer")
+        if int(value) <= 0:
+            raise ValueError(f"{name} must be positive")
+
+    source_rate = int(source_sample_rate)
+    target_rate = int(target_sample_rate)
+    _, remainder = divmod(source_rate, target_rate)
+    if remainder == 0:
+        raise ValueError(
+            "fractional-rate resampling requires a non-integer rate ratio"
+        )
+
+    samples = np.asarray(mono_samples, dtype=np.float32)
+    if samples.ndim != 1:
+        raise ValueError("mono_samples must be a one-dimensional vector")
+    if not np.isfinite(samples).all():
+        raise ValueError("mono_samples must contain only finite values")
+
+    ratio = np.float32(source_rate / target_rate)
+    one = np.float32(1.0)
+    phase = ratio
+    previous = np.float32(0.0)  # The initializer clears the qword at ctx+0x20.
+    accumulator = np.float32(0.0)
+    complete_count = 0
+    input_index = 0
+    output: list[np.float32] = []
+
+    while input_index < samples.size:
+        while phase > one and input_index < samples.size:
+            current = samples[input_index]
+            accumulator = np.float32(accumulator + current)
+            complete_count += 1
+            previous = current
+            input_index += 1
+            phase = np.float32(phase - one)
+
+        if input_index >= samples.size:
+            break
+
+        current = samples[input_index]
+        previous_weight = np.float32(one - phase)
+        boundary_previous = np.float32(previous_weight * previous)
+        boundary_current = np.float32(phase * current)
+        boundary = np.float32(boundary_previous + boundary_current)
+        total = np.float32(accumulator + boundary)
+        divisor = np.float32(complete_count + 1)
+        output.append(np.float32(total / divisor))
+
+        phase = np.float32(phase + ratio)
+        if phase >= one:
+            phase = np.float32(phase - one)
+            previous = current
+            input_index += 1
+
+        accumulator = np.float32(0.0)
+        complete_count = 0
+
+    return np.asarray(output, dtype=np.float32)
