@@ -1261,3 +1261,43 @@ and original-app end-to-end scores remain outside these reference pipelines.
 
 The latest CI run listed above includes the shared LoadSound helper, both
 joined PCM pipelines, and their integration tests.
+
+
+## 5U. Tags producer: filename stem and remaining source fields (2026-12-12)
+
+The four-field Tags comparison structure is no longer entirely anonymous.
+Native helper `0x1408f9b90` constructs the 0x88-byte object consumed by
+`0x140906730`:
+
+- Inner field `+0x08` is generated from the source record's Windows path at
+  source `+0x08`. The helper strips the directory through the final
+  backslash and removes the final extension when the dot is within the
+  basename. Example: `C:\\Music\\Song.live.flac` becomes `Song.live`.
+- Inner field `+0x28` is copied unchanged from source record `+0x28`.
+- Inner field `+0x48` is copied unchanged from source record `+0x48`.
+- Inner field `+0x68` is copied unchanged from source record `+0x68`.
+
+The callers at `0x1408fe728` and `0x1408ff044` pass the source-record
+pointer and store the returned shared object into the owner record's
+`+0x10` field. The four-string comparison offsets are therefore produced
+before Tags comparison; `CompareFile` retrieves the prepared object through
+the process-wide string-keyed metadata table.
+
+The implementation is `native_windows_filename_stem()` and
+`TagTextFields.from_source_record()` in
+`src/similarity/tag_comparison.py`. The helper and factory are exported at
+the package root. Tests cover final-extension removal, Windows path stripping,
+no-extension names, the native backslash separator behavior, and preservation
+of the three other source fields.
+
+**Still unresolved:** semantic names for the source fields at
+`+0x28`, `+0x48`, and `+0x68`. Do not guess title, album, or artist order
+until their source-object writers are traced. The user-facing Tags field list
+is known from product documentation, but it does not by itself label native
+memory offsets.
+
+The GitHub Actions run
+https://github.com/LillyTools/Similarity/actions/runs/48959555752
+completed successfully with **230 passed** on Python 3.10 and Python 3.12.
+This covers the Tags producer tests as well as the existing sequence and
+aggregation tests.
