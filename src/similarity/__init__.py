@@ -113,6 +113,9 @@ from .buildbarks_bands import (
     prepare_buildbarks_feature_slots_from_samples,
     compare_buildbarks_spectrum_frames,
     compare_buildbarks_sample_streams,
+    prepare_buildbarks_precalculated_slots,
+    compare_buildbarks_precalculated_spectrum_frames,
+    compare_buildbarks_precalculated_sample_streams,
 )
 
 __all__ = [
@@ -193,6 +196,9 @@ __all__ = [
     "prepare_buildbarks_feature_slots_from_samples",
     "compare_buildbarks_spectrum_frames",
     "compare_buildbarks_sample_streams",
+    "prepare_buildbarks_precalculated_slots",
+    "compare_buildbarks_precalculated_spectrum_frames",
+    "compare_buildbarks_precalculated_sample_streams",
     "FFTDeflectionFeatures",
     "FFT_DEFLECTION_FFT_LENGTH",
     "FFT_DEFLECTION_HOP_LENGTH",
