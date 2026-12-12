@@ -908,39 +908,49 @@ located, but the full selection policy is not yet established.
 
 ## 5O. Decoder-open companion process boundary (2026-12-12)
 
-The main executable's decoder-open request/response path is now established.
+The main executable's decoder request/response protocol is now traced through
+`Open`, `GetInfo`, `GetData`, `ReadCmd`, and the process-link I/O helpers.
 
 - `CDecoderLink::Reinit` reaches `CProcessLink::Reinit` at
-  `0x1408bea20` when the process link is absent.
-- The process link creates a unique named pipe using the
-  `\\\\.\\pipe\\similarity%S%08x%08x` template, constructs a companion
-  executable path from the application directory/basename plus `_log.exe`,
-  and calls `CreateProcessW` with handle inheritance enabled.
-- The child process handle is stored in the process-link state. The decoder
-  command channel creates/maps shared memory and uses `DuplicateHandle` to
-  pass the mapping into that process.
-- `CAudioDecoder::Open` sends command ID 2 and serializes the input item/path
-  into the command channel. `CDecoderLink::ReadCmd` at `0x1408bc220`
-  exchanges the request and reads the response.
-- The Open caller receives a decoder ID from that response and then calls
-  `CDecoderLink::Mapping` at `0x1408b8620`. Mapping is only an ID-to-record
-  lookup; it is not the selection algorithm.
-- `CProcessLink` also has `ProcessLog`, `Read`, and `Write` methods.
-  Do not describe the `_log.exe` companion as logger-only: the same process
-  link transports the decoder command protocol.
+  `0x1408bea20`, which creates a unique named pipe using the
+  `\\\\.\\pipe\\similarity%S%08x%08x` template and starts a companion
+  executable whose basename is suffixed with `_log.exe`.
+- `CProcessLink::Read` and `Write` use overlapped `ReadFile` and
+  `WriteFile` operations, handling partial transfers. The named pipe is the
+  protocol control channel.
+- `CAudioDecoder::Open` (`0x1408b8af0`) sends command 2, then a 16-bit
+  path byte length and the path bytes. The response code must be 2; a
+  32-bit status follows, and on success 12 bytes are read into the decoder
+  object's state. The 12-byte block has not been semantically decoded.
+- `CAudioDecoder::GetInfo` (`0x1408b92b0`) sends command 4, expects
+  response 4, reads a 32-bit status, then receives `0x60c` bytes into the
+  caller's info buffer on success.
+- The conversion initializer reads the decoder-info fields at +0x08 (source
+  sample-format code), +0x0c (source channel-layout code), and +0x10
+  (source sample rate). The +0x10 field is the sample rate, not the format.
+- `CAudioDecoder::GetData` (`0x1408b9650`) sends command 5, expects
+  response 5, reads a 32-bit status and then a 32-bit mapping token. It
+  resolves the token through a bounds-checked local mapping lookup and
+  returns a mapping/view pointer plus the token. This is a data-mapping
+  reference, not proven evidence of the selected codec backend ID.
+- `CDecoderLink::ReadCmd` (`0x1408bc220`) handles special response
+  message 0x0f by creating a local file mapping, mapping it into the client,
+  duplicating its handle into the companion process, and completing a
+  shared-memory handshake over the named pipe. This provides a bulk-data
+  path separate from the pipe control messages.
 
 **Resolved boundary:** the main executable contains the decoder registry,
-default settings, and client protocol. The selected backend ID is returned
-by the companion process. Its exact extension-matching rules, priority,
-fallback after a failed open, and codec-module loading are not established
-from the supplied main executable. The companion executable itself has not
-been supplied.
+default settings, the named-pipe client protocol, and the shared-memory
+transfer handshake. It does not reveal the exact codec backend selected for
+a particular file. The Open result block and GetData mapping token must not
+be labelled as a decoder backend ID. Extension matching, backend priority,
+failed-open fallback, and codec-module loading remain in the companion
+process; that executable has not been supplied.
 
 See [native-loadsound.md](native-loadsound.md) for the complete decoder
-registry and process-call details. The next required artifact for recovering
-the precise backend choice is the companion `_log.exe` file or a controlled
-capture of its command/response behavior.
-
+registry and process-call details. The required artifact for the next stage
+is the companion `_log.exe` file or a controlled capture of its
+command/response behavior.
 
 ## 5P. CalculateFFTDeflection temporal spectral feature path (2026-12-12)
 
