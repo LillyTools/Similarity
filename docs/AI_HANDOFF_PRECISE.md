@@ -307,7 +307,7 @@ Still unresolved:
 - Native DFT backend identity and exact interpretation of plan fields.
 - Exact native tiled chunk advance, padding, overlap and tail handling.
 - Exact upstream candidate transform in the twelve-slot path and the semantic mapping of twelve descriptors.
-- Full PCM decoding/canonicalization, exact CFFT window coefficients, and end-to-end Precise score parity.
+- Full PCM decoding/canonicalization, vendor FFT numerical parity, and end-to-end Precise score parity.
 - Actual OpenCL device execution and performance.
 
 Do not infer that the native transform is a named third-party FFT library. Do not equate the 12 descriptors with the 12 Bark bands without tracing their data pointers.
@@ -458,7 +458,7 @@ scale = sqrt(n/(n-1)) / sample_std
 
 For values at or below 1e-6, it leaves the sample_std value unchanged. The independent `buildbarks_band_statistics()` implementation and tests preserve this edge behavior. The exact IPP symbol remains unidentified, but the statistical output contract is now established.
 
-Remaining BuildBarks work: follow the twelve mean/scale output buffers through PreciseBuild to establish their exact mapping to the twelve feature descriptors, and recover the exact CFFT window coefficients.
+Remaining BuildBarks work: follow the twelve mean/scale output buffers through PreciseBuild to establish their exact mapping to the twelve feature descriptors and understand the remaining per-descriptor post-processing.
 
 ## 5D. Prepared-feature comparison integration (2026-12-12)
 
@@ -556,7 +556,8 @@ The initializer requires a power-of-two transform length and stores it at
 context offset `+0x38`. It allocates a float window array at `+0x40`,
 fills it with 1.0, and passes it through a dispatched window-generation
 routine. It then creates FFT plan/workspace metadata and the transform
-descriptor. Exact window type/coefficient formula is **not** established.
+descriptor. The window function is now recovered as the symmetric Hann
+window; exact bitwise parity with the native recurrence is not claimed.
 
 ### CFFT::Forward
 
