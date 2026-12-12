@@ -939,21 +939,31 @@ The main executable's decoder request/response protocol is now traced through
   sample-format code), +0x0c (source channel-layout code), and +0x10
   (source sample rate). The +0x10 field is the sample rate, not the format.
 - `CAudioDecoder::GetData` (`0x1408b9650`) sends command 5, expects
-  response 5, reads a 32-bit status and then a 32-bit mapping token. It
-  resolves the token through a bounds-checked local mapping lookup and
-  returns a mapping/view pointer plus the token. This is a data-mapping
-  reference, not proven evidence of the selected codec backend ID.
+  response 5, reads a 32-bit status and then a 32-bit data byte count. It
+  passes the byte count to `CDecoderLink::Mapping` (`0x1408b8620`), which
+  checks it against the mapped-view size at +0x10 and returns the mapped base
+  pointer at +0x08. GetData returns this pointer and byte count; neither is a
+  decoder ID.
 - `CDecoderLink::ReadCmd` (`0x1408bc220`) handles special response
   message 0x0f by creating a local file mapping, mapping it into the client,
   duplicating its handle into the companion process, and completing a
   shared-memory handshake over the named pipe. This provides a bulk-data
   path separate from the pipe control messages.
 
+The high-level reader at `0x1408b4dc0` stores GetData's mapped pointer,
+byte length, and current consumed-byte offset in context fields +0x38,
++0x40, and +0x44 respectively. It requests another block when the offset
+reaches the length, marks end-of-stream on a zero-length block, and passes
+the remaining mapped bytes to the selected PCM conversion callback. That
+callback reports source bytes consumed and destination bytes produced.
+Helper `0x1408b5c70` reserves/grows the float output vector before conversion.
+
 **Resolved boundary:** the main executable contains the decoder registry,
-default settings, the named-pipe client protocol, and the shared-memory
-transfer handshake. It does not reveal the exact codec backend selected for
-a particular file. The Open result block and GetData mapping token must not
-be labelled as a decoder backend ID. Extension matching, backend priority,
+default settings, the named-pipe client protocol, the shared-memory transfer
+handshake, and the incremental mapped-chunk conversion loop. It does not
+reveal the exact codec backend selected for a particular file. The Open
+result block is still opaque; the GetData byte count and mapped pointer are
+data transport metadata, not decoder backend identifiers. Extension matching, backend priority,
 failed-open fallback, and codec-module loading remain in the companion
 process; that executable has not been supplied.
 
