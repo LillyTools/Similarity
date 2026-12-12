@@ -67,8 +67,7 @@ def test_content_pcm_pipeline_applies_activity_start_selection_before_features()
         channel_layout_code=1,
         source_sample_rate=rate,
     )
-    assert features.activity_start_offset >= 14_000
-    assert features.activity_start_offset < 15_000
+    assert features.activity_start_offset == 15_000
     assert features.converted_sample_count == samples.size
     assert features.processed_sample_count >= 60_000 - 1_000
 
