@@ -857,3 +857,50 @@ constants are detailed in [native-loadsound.md](native-loadsound.md).
 The implementation has deterministic tests for a rising step, fallback,
 negative-polarity fallback behavior, silence, empty input, and input
 validation. These tests are included in the 158-pass Python 3.10/3.12 CI run.
+
+
+## 5N. Decoder registry IDs and LoadDecoders defaults (2026-12-12)
+
+Further disassembly established the one-based audio decoder registry IDs and
+the twelve default records created by `CDecoderLink::LoadDecoders`.
+
+The name switch at `0x1408bd000` subtracts one from the supplied ID before
+looking up the display name. IDs 1 through 13 correspond to the audio
+backends; IDs 14 and 15 are image decoder names (GDI Plus and Apple Image I/O)
+and are not entries in the audio decoder list.
+
+The native default registry builder at `0x1408bc740` adds twelve 0xd0-byte
+records. Each record carries a decoder ID, an enabled flag, and an extension
+string. The observed order is:
+
+- ID 5 FLAC, enabled, extensions `fla flac`
+- ID 8 Ogg Vorbis, enabled, `ogg oga`
+- ID 6 Monkey Audio, enabled, `ape`
+- ID 9 WavPack, enabled, `wv wvc`
+- ID 7 Musepack, enabled, `mpc mpp mp+`
+- ID 12 Opus, enabled, `opus`
+- ID 13 TTA, enabled, `tta`
+- ID 1 WMF, enabled, wildcard `*`
+- ID 2 Media Foundation, enabled, wildcard `*`
+- ID 10 Apple QuickTime, enabled, wildcard `*`
+- ID 3 DirectShow, disabled, wildcard `*`
+- ID 4 ACM, enabled, wildcard `*`
+
+ID 11 Apple Core Audio is in the display-name switch but is not in this
+Windows executable's twelve default audio records. The wildcard means the
+default extension filter is unrestricted; it does not guarantee that the
+decoder can open every format.
+
+`CDecoderLink::LoadDecoders` calls the default builder, then matches persisted
+settings by decoder ID and overwrites the enabled flag and extension list.
+Thus these values describe defaults, not the user's active settings.
+
+The independent constants `LOADSOUND_AUDIO_DECODER_NAMES` and
+`LOADSOUND_DEFAULT_DECODER_CONFIG` in
+`src/similarity/audio_input_conversion.py` preserve this metadata, with
+unit tests in `tests/test_audio_input_conversion.py`.
+
+**Still unresolved:** the actual codec module chosen for a given file,
+backend fallback order after a failed open, and unavailable-decoder behavior.
+The relevant `CAudioDecoder::Open` / `CDecoderLink::Mapping` code has been
+located, but the full selection policy is not yet established.
