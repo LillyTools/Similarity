@@ -5,6 +5,7 @@ from similarity.audio_input_conversion import (
     LOADSOUND_SOURCE_CHANNEL_COUNTS,
     LOADSOUND_AUDIO_DECODER_NAMES,
     LOADSOUND_DEFAULT_DECODER_CONFIG,
+    prepare_loadsound_pcm_stream,
     convert_pcm_frames_to_mono_float32,
     downsample_integer_rate_ratio,
     resample_fractional_rate_ratio,
@@ -317,3 +318,39 @@ def test_default_decoder_registry_matches_native_load_defaults_order():
         (3, False, ("*",)),
         (4, True, ("*",)),
     )
+
+
+
+def test_prepare_loadsound_pcm_stream_returns_trimmed_float32_mono_stream():
+    rate = 22050
+    samples = np.concatenate((
+        np.zeros(15_000, dtype=np.float32),
+        np.sin(2 * np.pi * 440 * np.arange(60_000, dtype=np.float32) / rate),
+    ))
+    result = prepare_loadsound_pcm_stream(
+        samples,
+        sample_format_code=3,
+        channel_layout_code=1,
+        source_sample_rate=rate,
+    )
+    assert result.samples.dtype == np.float32
+    assert result.samples.ndim == 1
+    assert result.source_frame_count == samples.size
+    assert result.converted_sample_count == samples.size
+    assert result.activity_start_offset == 15_000
+    assert result.samples.size == 60_000
+    assert result.target_sample_rate == rate
+
+
+def test_prepare_loadsound_pcm_stream_can_skip_activity_trim():
+    samples = np.arange(16, dtype=np.int8)
+    result = prepare_loadsound_pcm_stream(
+        samples,
+        sample_format_code=1,
+        channel_layout_code=1,
+        source_sample_rate=22050,
+        target_sample_rate=22050,
+        apply_activity_scan=False,
+    )
+    assert result.activity_start_offset == 0
+    assert result.samples.size == samples.size
