@@ -105,3 +105,139 @@ def test_bandwise_pearson_matches_identical_spectrum():
     stats = buildbarks_band_statistics(values)
     scores = correlate_buildbarks_bands(values, values, stats.means, stats.means, stats.scales, stats.scales)
     np.testing.assert_allclose(scores, np.ones(12, dtype=np.float32), rtol=5e-5, atol=5e-5)
+
+
+
+def _direct_four_frame_sum(frames, start):
+    import numpy as np
+
+    total = np.zeros(2048, dtype=np.float32)
+    for index in range(start, start + 4):
+        np.add(total, frames[index], out=total)
+    return total
+
+
+def test_buildbarks_requires_eight_magnitude_frames():
+    import numpy as np
+    from similarity.buildbarks_bands import buildbarks_temporal_features
+
+    with pytest.raises(ValueError):
+        buildbarks_temporal_features(np.ones((7, 2048), dtype=np.float32))
+
+
+def test_buildbarks_outputs_twelve_rows_and_frame_count_minus_seven_columns():
+    import numpy as np
+    from similarity.buildbarks_bands import buildbarks_temporal_features
+
+    frames = np.random.default_rng(12001).uniform(0.0, 5.0, size=(13, 2048)).astype(np.float32)
+    result = buildbarks_temporal_features(frames)
+
+    assert result.shape == (12, 6)
+    assert result.dtype == np.float32
+    assert np.isfinite(result).all()
+
+
+def test_buildbarks_four_frame_lag_matches_direct_band_pearson():
+    import numpy as np
+    from similarity.buildbarks_bands import (
+        buildbarks_band_statistics,
+        buildbarks_temporal_features,
+        correlate_buildbarks_bands,
+    )
+
+    frames = np.random.default_rng(12002).uniform(0.0, 10.0, size=(8, 2048)).astype(np.float32)
+    reference = _direct_four_frame_sum(frames, 0)
+    current = _direct_four_frame_sum(frames, 4)
+    ref_stats = buildbarks_band_statistics(reference)
+    current_stats = buildbarks_band_statistics(current)
+    expected = correlate_buildbarks_bands(
+        current,
+        reference,
+        current_stats.means,
+        ref_stats.means,
+        current_stats.scales,
+        ref_stats.scales,
+    )
+
+    actual = buildbarks_temporal_features(frames)
+    assert actual.shape == (12, 1)
+    np.testing.assert_allclose(actual[:, 0], expected, rtol=4e-5, atol=4e-5)
+
+
+def test_buildbarks_ring_sequence_matches_all_direct_four_frame_windows():
+    import numpy as np
+    from similarity.buildbarks_bands import (
+        buildbarks_band_statistics,
+        buildbarks_temporal_features,
+        correlate_buildbarks_bands,
+    )
+
+    frames = np.random.default_rng(12003).uniform(0.0, 4.0, size=(17, 2048)).astype(np.float32)
+    actual = buildbarks_temporal_features(frames)
+    expected = np.empty((12, frames.shape[0] - 7), dtype=np.float32)
+
+    for output_index in range(expected.shape[1]):
+        reference = _direct_four_frame_sum(frames, output_index)
+        current = _direct_four_frame_sum(frames, output_index + 4)
+        ref_stats = buildbarks_band_statistics(reference)
+        current_stats = buildbarks_band_statistics(current)
+        expected[:, output_index] = correlate_buildbarks_bands(
+            current,
+            reference,
+            current_stats.means,
+            ref_stats.means,
+            current_stats.scales,
+            ref_stats.scales,
+        )
+
+    np.testing.assert_allclose(actual, expected, rtol=5e-5, atol=5e-5)
+
+
+def test_buildbarks_constant_descriptors_keep_native_unscaled_byte_behavior():
+    import numpy as np
+    from similarity.buildbarks_bands import finalize_buildbarks_descriptors
+
+    raw = np.full((12, 5), 0.25, dtype=np.float32)
+    actual = finalize_buildbarks_descriptors(raw)
+    assert actual.dtype == np.uint8
+    np.testing.assert_array_equal(actual, np.full((12, 5), 64, dtype=np.uint8))
+
+
+def test_buildbarks_descriptor_rows_normalize_and_saturate_to_bytes():
+    import numpy as np
+    from similarity.buildbarks_bands import finalize_buildbarks_descriptors
+
+    raw = np.tile(np.array([-2.0, 0.0, 1.0, 2.0], dtype=np.float32), (12, 1))
+    actual = finalize_buildbarks_descriptors(raw)
+    np.testing.assert_array_equal(actual, np.tile([0, 128, 255, 255], (12, 1)))
+
+
+def test_buildbarks_prepared_slots_are_float32_widened_bytes():
+    import numpy as np
+    from similarity.buildbarks_bands import (
+        buildbarks_temporal_features,
+        finalize_buildbarks_descriptors,
+        prepare_buildbarks_feature_slots,
+    )
+
+    frames = np.random.default_rng(12004).uniform(0.0, 8.0, size=(12, 2048)).astype(np.float32)
+    raw = buildbarks_temporal_features(frames)
+    quantized = finalize_buildbarks_descriptors(raw)
+    slots = prepare_buildbarks_feature_slots(frames)
+
+    assert len(slots) == 12
+    for index, slot in enumerate(slots):
+        assert slot.dtype == np.float32
+        np.testing.assert_array_equal(slot, quantized[index].astype(np.float32))
+
+
+def test_buildbarks_comparison_uses_twelve_feature_slots():
+    import numpy as np
+    from similarity.buildbarks_bands import compare_buildbarks_spectrum_frames
+
+    frames = np.random.default_rng(12005).uniform(0.0, 5.0, size=(310, 2048)).astype(np.float32)
+    result = compare_buildbarks_spectrum_frames(frames, frames.copy())
+
+    assert result.forward_candidate_scores.shape == (12, 4)
+    assert result.reverse_candidate_scores.shape == (12, 4)
+    assert result.score == pytest.approx(1.0, abs=4e-5)
