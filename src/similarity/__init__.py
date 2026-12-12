@@ -108,6 +108,13 @@ from .content_features import (
     compare_content_file_features,
     compare_content_pcm,
 )
+from .precise_features import (
+    PreciseFileFeatures,
+    PreciseFileComparison,
+    prepare_precise_features_from_pcm,
+    compare_precise_file_features,
+    compare_precise_pcm,
+)
 from .buildbarks_bands import (
     BuildBarksBand,
     BuildBarksBandStatistics,
@@ -223,6 +230,11 @@ __all__ = [
     "prepare_content_features_from_pcm",
     "compare_content_file_features",
     "compare_content_pcm",
+    "PreciseFileFeatures",
+    "PreciseFileComparison",
+    "prepare_precise_features_from_pcm",
+    "compare_precise_file_features",
+    "compare_precise_pcm",
     "SkeletonFeatures",
     "SKELETON_MINIMUM_INPUT_SAMPLES",
     "SKELETON_MAX_INPUT_SAMPLES",
