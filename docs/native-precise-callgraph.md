@@ -61,11 +61,18 @@ A relevant path through `CAudioComparer::InnerPrepareFile` contains these direct
 
 ### Two LoadSound parameter sets
 
-The two LoadSound native variants prepare decoder/context options containing numeric values `0x5622` (22,050) and `0x3e80` (16,000), respectively, alongside other small integer options.
+The two variants pass `{3, 1, 22050}` and `{3, 1, 16000}` to
+`0x1408b4a40`. The helper computes and stores a source/requested-rate ratio,
+and `0x1408b4dc0` uses that ratio in its streaming read-size calculations.
+The LoadSound routines then use matching 22050/11025 and 16000/8000 sample
+windows. This makes 22050 and 16000 high-confidence target processing rates,
+rather than unexplained constants. The 22050 output stream is explicitly
+passed to `PreciseBuild`.
 
-**Observed:** these integer constants are passed into the loader/helper setup.
-
-**Interpretation:** they look like sample-rate or resampling configuration values. The helper's contract was not recovered, so this document does not assert that the decoded PCM is definitively 22,050 Hz or 16,000 Hz. Also, do not assume which variant belongs exclusively to Precise until the caller's feature flags are decoded.
+The output vector is indexed in four-byte elements and the CFFT consumes float
+samples. The tuple's middle value `1` plausibly denotes mono, but its precise
+enum meaning and the exact channel conversion are still unresolved. Full
+evidence and confidence boundaries are in [native-loadsound.md](native-loadsound.md).
 
 ## 3. CalculateSkeleton — a concrete formula recovered
 
@@ -466,7 +473,9 @@ CalculatePrecise
        └─ score = clamp(0.5 * max(S1+S2,0)^2 / (M1+M2), 0, 1), with denominator guard
 ```
 
-The two LoadSound options shown above are literal numeric arguments observed at the call sites; they may be sample-rate or resampling configuration values, but their exact meaning remains unproven.
+The LoadSound setup values and the high-confidence target-rate interpretation
+are documented in [native-loadsound.md](native-loadsound.md). The exact
+codec conversion, channel handling, and resampling filter remain unresolved.
 
 ## 9. What should the next AI do next?
 
@@ -475,10 +484,10 @@ Prioritize work in this order:
 1. Trace helper `0x1409059a0`'s returned scalar A and 23-element vector, then identify the semantic meaning of every returned value.
 2. Inspect `Similarity::CorrelatePearson` to determine how its score is derived and what it returns per segment.
 3. Trace `0x1408f13c0` and `0x1408effd0` to finish the alternate `+0x20` branch's scalar aggregation.
-4. Confirm float-level parity of the recovered Hann recurrence and establish the input decoder/resampling/channel contract feeding both preparation paths.
+4. Continue recovering the exact decoder/resampling/channel contract and the LoadSound amplitude-dependent sample-selection policy; target rates and four-byte float sample output are now established to high confidence.
 5. Analyze helper callees used by `CalculateFFTDeflection`, particularly `0x1408f06e0`, `0x1408f2f40`, `0x1408f3130`, and helpers used in the 12-slot loop.
 6. Trace the twelve band-statistic output pointers through PreciseBuild to prove the exact descriptor-to-frequency-band mapping.
-7. Confirm the decoder options passed through the two LoadSound variants; do not assume the numeric 22,050 and 16,000 arguments definitively indicate output sample rates until the callee is understood.
+7. Trace the source-format metadata, twelve-row conversion table, and callback targets used by LoadSound; see native-loadsound.md.
 8. Map the remaining FFT plan/window fields and the 12-slot BuildBarks descriptor outputs.
 9. Only then implement complete independent Precise fingerprint creation and final score calculation.
 
