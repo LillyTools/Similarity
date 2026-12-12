@@ -29,6 +29,14 @@ from .native_pearson import correlate_pearson_candidates, correlate_pearson_cand
 from .precise_aggregation import precise_12_slot_bidirectional_score, precise_23_part_score
 from .precise_slot_candidates import compose_precise_slot_candidates, native_slot_pearson_candidates
 from .precise_window_stats import SlidingFeatureStatistics, prepare_sliding_feature_statistics
+from .precise_precalculate import (
+    PRECISE_PRECALCULATE_SLOT_COUNT,
+    PRECISE_PRECALCULATE_DEFAULT_WINDOW,
+    PrecisePrecalculatedSlots,
+    PrecisePrecalculatedComparison,
+    prepare_precise_precalculate_slots,
+    compare_precise_precalculated_slots,
+)
 from .precise_prepared_comparison import (
     Prepared12Comparison,
     Prepared23Comparison,
@@ -142,6 +150,12 @@ __all__ = [
     "Prepared12Comparison",
     "Prepared23Comparison",
     "compare_prepared_12_slot_features",
+    "PRECISE_PRECALCULATE_SLOT_COUNT",
+    "PRECISE_PRECALCULATE_DEFAULT_WINDOW",
+    "PrecisePrecalculatedSlots",
+    "PrecisePrecalculatedComparison",
+    "prepare_precise_precalculate_slots",
+    "compare_precise_precalculated_slots",
     "compare_prepared_23_part_features",
     "complex_fft_magnitudes",
     "positive_frequency_magnitudes",
