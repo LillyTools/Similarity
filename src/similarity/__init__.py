@@ -55,6 +55,12 @@ from .buildbarks_bands import (
     buildbarks_frequency_to_bin,
     buildbarks_band_statistics,
     correlate_buildbarks_bands,
+    buildbarks_temporal_features,
+    finalize_buildbarks_descriptors,
+    prepare_buildbarks_feature_slots,
+    prepare_buildbarks_feature_slots_from_samples,
+    compare_buildbarks_spectrum_frames,
+    compare_buildbarks_sample_streams,
 )
 
 __all__ = [
@@ -110,4 +116,10 @@ __all__ = [
     "buildbarks_bands",
     "buildbarks_frequency_to_bin",
     "correlate_buildbarks_bands",
+    "buildbarks_temporal_features",
+    "finalize_buildbarks_descriptors",
+    "prepare_buildbarks_feature_slots",
+    "prepare_buildbarks_feature_slots_from_samples",
+    "compare_buildbarks_spectrum_frames",
+    "compare_buildbarks_sample_streams",
 ]
