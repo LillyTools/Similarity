@@ -922,6 +922,16 @@ The main executable's decoder request/response protocol is now traced through
   path byte length and the path bytes. The response code must be 2; a
   32-bit status follows, and on success 12 bytes are read into the decoder
   object's state. The 12-byte block has not been semantically decoded.
+- The 12-byte result block is stored at decoder-object offsets
+  +0x08..+0x13 and cleared by Close. Its three 32-bit words have no proven
+  decoder-ID interpretation.
+- `CAudioDecoder::Close` (`0x1408b86f0`) sends command 3, expects response
+  3 and zero status, then calls `CDecoderLink::PurgeMapping`
+  (`0x1408bc4d0`).
+- PurgeMapping skips the remote purge while the tracked map size is at most
+  0x100000 bytes; above that it sends command 10, checks response 10/status
+  zero, then closes and clears the local mapping handles. This is mapping
+  cleanup, not codec selection.
 - `CAudioDecoder::GetInfo` (`0x1408b92b0`) sends command 4, expects
   response 4, reads a 32-bit status, then receives `0x60c` bytes into the
   caller's info buffer on success.
