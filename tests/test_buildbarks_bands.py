@@ -209,7 +209,7 @@ def test_buildbarks_descriptor_rows_normalize_and_saturate_to_bytes():
 
     raw = np.tile(np.array([-2.0, 0.0, 1.0, 2.0], dtype=np.float32), (12, 1))
     actual = finalize_buildbarks_descriptors(raw)
-    np.testing.assert_array_equal(actual, np.tile([0, 128, 255, 255], (12, 1)))
+    np.testing.assert_array_equal(actual, np.tile([0, 128, 192, 255], (12, 1)))
 
 
 def test_buildbarks_prepared_slots_are_float32_widened_bytes():
