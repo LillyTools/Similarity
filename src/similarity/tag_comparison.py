@@ -16,11 +16,36 @@ TAG_FIELD_WEIGHTS = (
 
 @dataclass(frozen=True, slots=True)
 class TagTextFields:
-    """Four native wide-string fields; semantic labels are not yet recovered."""
+    """Four native wide-string fields.
+
+    field_08 is the filename stem created from the source Windows path.
+    The semantic names of fields +0x28, +0x48 and +0x68 are not yet mapped.
+    """
     field_08: str
     field_28: str
     field_48: str
     field_68: str
+
+    @classmethod
+    def from_source_record(
+        cls,
+        file_path: str,
+        field_28: str,
+        field_48: str,
+        field_68: str,
+    ) -> "TagTextFields":
+        """Mirror native helper 0x1408f9b90's four-string construction.
+
+        The path is reduced to the last Windows path component with its final
+        extension removed. The other three strings are copied unchanged from
+        their corresponding source-record offsets.
+        """
+        return cls(
+            native_windows_filename_stem(file_path),
+            field_28,
+            field_48,
+            field_68,
+        )
 
     def code_units(self):
         return (
@@ -36,6 +61,25 @@ class TagComparison:
     score: np.float32
     components: tuple[np.float32, np.float32, np.float32, np.float32]
     active_weights: tuple[np.float32, np.float32, np.float32, np.float32]
+
+
+
+def native_windows_filename_stem(file_path: str) -> str:
+    """Return the filename substring built by native helper 0x1408f9b90.
+
+    Native code searches only for the Windows backslash separator (\\), then
+    searches backwards for the final dot. The returned substring starts after
+    the last backslash and ends before the final dot when that dot is inside
+    the basename. Otherwise it includes the complete basename.
+    """
+    if not isinstance(file_path, str):
+        raise TypeError("file_path must be str")
+
+    basename_start = file_path.rfind("\\\\") + 1
+    last_dot = file_path.rfind(".")
+    if last_dot >= basename_start:
+        return file_path[basename_start:last_dot]
+    return file_path[basename_start:]
 
 
 def compare_tag_text_fields(first: TagTextFields, second: TagTextFields) -> TagComparison:
