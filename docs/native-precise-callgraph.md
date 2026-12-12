@@ -106,6 +106,44 @@ Because the LoadSound variant A stream passed through this call is 22050 samples
 
 **Interpretation boundary:** the output is a 100-element time-indexed waveform-moment descriptor. It is consumed by helper `0x1409073d0` in the three-component CompareFile score, where it contributes a 0.2-weighted squared Pearson term. Do not label it as ordinary standard deviation.
 
+## 3B. Tags sequence comparison
+
+The Tags option is separate from the three-component Content score. In
+`CAudioComparer::CompareFile`, option flag bit `0x1` calls
+`0x140906730`, whereas bit `0x2` calls `0x1409073d0`.
+
+The Tags helper reads four MSVC-style wide-string objects from the metadata
+object at offsets `+0x08`, `+0x28`, `+0x48`, and `+0x68`. Their lengths
+are at +0x10 inside each object; capacities are at +0x18. The string helper
+`0x1408f9940` compares UTF-16 code units by contiguous-subsequence overlap:
+
+```text
+similarity(A,B) =
+  (matched substring occurrences in A + matched occurrences in B)
+  / (n*(n+1)/2 + m*(m+1)/2)
+```
+
+A source substring occurrence counts once when any exact copy exists in the
+other string. The reverse direction is counted independently. Empty inputs
+score zero.
+
+The four-field wrapper tries same-slot matches between +0x28 and +0x68, plus
+the two crossed pairings. It adopts the crossed pair only if both crossed
+scores exceed their same-slot counterparts. If one of these two fields is
+missing on one side, the +0x08 field can be compared against the present
+counterpart as a fallback. The +0x08/+0x08 and +0x48/+0x48 scores are also
+calculated independently.
+
+The active-weighted score uses weights 0.15 (+0x08), 0.30 (+0x28),
+0.15 (+0x48), and 0.40 (+0x68). A weight is active if the score is nonzero
+or both corresponding strings are nonempty. The weighted average is clamped
+to [0,1]. See [native-tag-comparison.md](native-tag-comparison.md) for the
+full operation sequence and [tag_comparison.py](../src/similarity/tag_comparison.py)
+for the independent implementation.
+
+The semantics of the four strings are not yet assigned to particular
+display tags; keep the slot labels neutral until their producer is traced.
+
 ## 3A. CompareFile three-component feature score
 
 Helper: `0x1409073d0`, called from `CAudioComparer::CompareFile` when
