@@ -130,7 +130,7 @@ These names were found in the binary's embedded strings/type information. Their 
 - `CAudioAnalyzer::GetCache`
 - `CAudioAnalyzer::PrepareCache`
 
-**Correction (2026-12-12):** BuildBarks' twelve frequency edges, 2048-bin partition, four-frame rolling sums, four-frame-lag Pearson sequence, and descriptor-to-band mapping are now recovered and independently implemented. Remaining input-side unknowns are PCM decoding, resampling, channel layout, amplitude normalization, and exact vendor FFT numerical parity. `CalculateFFTDeflection` still requires separate analysis.
+**Correction (2026-12-12):** BuildBarks' twelve frequency edges, 2048-bin partition, four-frame rolling sums, four-frame-lag Pearson sequence, and descriptor-to-band mapping are now recovered and independently implemented. LoadSound's target rates (22050 for the stream passed to PreciseBuild, 16000 for a separate branch) and four-byte float output are now established to high confidence. The exact decoder, resampling filter, channel conversion, amplitude scaling, and activity-trim policy remain open. See [native-loadsound.md](native-loadsound.md). `CalculateFFTDeflection` still requires separate analysis.
 
 ## 5. The strongest recovered part: embedded OpenCL correlation kernel
 
@@ -307,7 +307,7 @@ Still unresolved:
 - Native DFT backend identity and exact interpretation of plan fields.
 - Exact native tiled chunk advance, padding, overlap and tail handling.
 - Exact upstream candidate transform in the twelve-slot path and the semantic mapping of twelve descriptors.
-- Full PCM decoding/canonicalization, vendor FFT numerical parity, and end-to-end Precise score parity.
+- Exact codec decoder behavior, resampling filter, channel conversion/downmix, amplitude scaling, activity-trim policy, vendor FFT numerical parity, and end-to-end Precise score parity. The LoadSound target rates and four-byte float sample representation are already known to high confidence.
 - Actual OpenCL device execution and performance.
 
 Do not infer that the native FFT backend is a named third-party library. The twelve BuildBarks descriptor slots are confirmed to map to the twelve bands in ascending frequency order.
@@ -350,7 +350,7 @@ Never report GPU runtime, speedup, or numerical error on real hardware until it 
 
 These are the most important unanswered Precise questions:
 
-1. **Input decoding and canonicalization:** what exact PCM representation enters `LoadSound`? Sample rate conversion? Channel averaging or separate-channel processing? Normalization? Silence trimming?
+1. **Input decoding and canonicalization:** the PreciseBuild path uses a 22050-sample/s target stream represented as four-byte float elements. The LoadSound reader computes a source/requested-rate ratio and uses it in stream read sizing. Still unknown: exact supported codecs, resampling filter, whether tuple field `1` means mono, channel/downmix policy, amplitude scaling, and the precise amplitude-dependent trim/selection policy. See [native-loadsound.md](native-loadsound.md).
 2. **`PrecisePrecalculate`:** what arrays are produced, and what are their dimensions and meanings?
 3. **`PreciseBuild`:** how does decoded audio become the final per-file feature data?
 4. **`BuildBarks`:** its twelve bands and temporal aggregation are reconstructed; validate float-level parity against the original program.
@@ -370,7 +370,7 @@ Do not spend the next iteration on UI or broad image analysis. Focus only on Pre
 1. Use Ghidra/IDA on the PE32+ x64 executable.
 2. Inspect CodeView/PDB metadata. The referenced PDB path is present, but the PDB itself is not part of the upload.
 3. Find cross-references to the strings/methods `PrecisePrecalculate`, `PreciseBuild`, `BuildBarks`, `CalculateFFTDeflection`, `CalculateSkeleton`, and `CalculatePrecise`.
-4. Map the call graph and parameter sizes around `LoadSound`, `InnerPrepareFile`, and `PrepareFile`.
+4. Read [native-loadsound.md](native-loadsound.md), then trace the source-format metadata, the twelve-row conversion table at `0x140dd7ea0`, the reader callback targets, and the exact LoadSound trim/index policy.
 5. Identify all buffer dimensions and persist those findings in this document with confidence labels.
 
 ### Phase B — use the original application as a black-box oracle
@@ -458,7 +458,7 @@ scale = sqrt(n/(n-1)) / sample_std
 
 For values at or below 1e-6, it leaves the sample_std value unchanged. The independent `buildbarks_band_statistics()` implementation and tests preserve this edge behavior. The exact IPP symbol remains unidentified, but the statistical output contract is now established.
 
-The temporal BuildBarks producer and PreciseBuild byte finalization are now implemented. Remaining work is exact parity against the original application, including the decoder/resampler contract and vendor FFT/IPP numerical behavior.
+The temporal BuildBarks producer and PreciseBuild byte finalization are now implemented. LoadSound's 22050 target rate for the PreciseBuild input stream and four-byte float samples are established to high confidence; exact codec decoding, resampler kernel, channel conversion, amplitude scaling, activity-trim policy, and vendor FFT/IPP numerical parity remain open.
 
 ## 5D. Prepared-feature comparison integration (2026-12-12)
 
@@ -497,7 +497,7 @@ The added pytest module has not yet been run as part of the full repository
 test suite in a project checkout, and no GitHub Actions status was reported
 for the integration commits.
 
-Next work should focus on the remaining end-to-end gaps: identify the LoadSound decoder/resampler/channel contract, compare the independent NumPy FFT and float32 band calculations against controlled oracle scores from the original application, and continue the separate `CalculateFFTDeflection` path.
+LoadSound's target-rate and sample-element contract are now analyzed in [native-loadsound.md](native-loadsound.md). Next work should identify the conversion-table/callback implementations and prove channel conversion and activity trimming, compare the independent NumPy FFT and float32 band calculations against controlled oracle scores from the original application, and continue the separate `CalculateFFTDeflection` path.
 
 
 ## 5E. CalculateCorrelogram output finalizer and byte representation (2026-12-12)
@@ -593,11 +593,14 @@ The 2048-point path is now integrated with the 23-band pipeline through
 `prepare_correlogram_feature_vector_from_fft()` and
 `compare_correlogram_fft_frames()`. The 4096-point magnitude conversion is connected to the rolling BuildBarks producer, twelve byte-finalized descriptors, and the bidirectional +0x20 comparison path through `compare_buildbarks_sample_streams()`.
 
-The decoder output format, sample-rate conversion, channel handling, and
-amplitude preprocessing remain open. The native window coefficient equation
-has now been recovered as the symmetric Hann window, though exact coefficient
-rounding and FFT backend parity are not guaranteed by the independent reference. The loader's 22050-valued argument is consistent with the 11025 Hz
-Nyquist edge table, but that alone does not establish its precise contract.
+The LoadSound path is now understood to high confidence as producing a
+22050-sample/s stream for the 4096-point PreciseBuild input, with four-byte
+float elements. Its reader computes a source/requested-rate ratio, supporting
+a resampling/conversion interpretation. Exact decoder behavior, conversion
+filter, channel handling, amplitude scaling, and the trim/index policy remain
+open; see [native-loadsound.md](native-loadsound.md). The native window
+coefficient equation is the symmetric Hann window, though exact coefficient
+rounding and FFT backend parity are not guaranteed by the independent reference.
 
 
 ## 5G. Native CFFT window function and decoded-sample reference path (2026-12-12)
@@ -629,13 +632,13 @@ The repository now implements this reference in
 The 23-band path can now start from an already-decoded mono float sample stream
 through `prepare_correlogram_feature_vector_from_samples()` and
 `compare_correlogram_sample_streams()`. This reference uses NumPy rfft.
-It does not implement audio file decoding, channel downmix, resampling, level
-normalization, or silence policy. It is not bit-identical to the vendor FFT:
+It does not implement audio file decoding, channel conversion, the native
+resampler, amplitude scaling, or LoadSound's amplitude-dependent trim policy. It is not bit-identical to the vendor FFT:
 the native window coefficients are generated through a double-precision
 paired recurrence before float conversion, while the reference evaluates the
 cosine equation directly; the FFT backends may also differ numerically.
 
-For the 4096-point path, Hann framing, magnitude extraction, the complete mathematical BuildBarks temporal descriptor producer, per-slot byte finalization, and the +0x20 bidirectional comparison path are implemented. Remaining work is oracle parity and the decoder/resampler/channel input contract.
+For the 4096-point path, Hann framing, magnitude extraction, the complete mathematical BuildBarks temporal descriptor producer, per-slot byte finalization, and the +0x20 bidirectional comparison path are implemented. LoadSound's target rate and four-byte float element contract are now understood to high confidence. Remaining input-side work is the exact decoder/resampler/channel conversion, amplitude scaling, and activity-trim behavior, plus oracle parity.
 
 
 ## 5H. BuildBarks descriptor-to-band mapping (2026-12-12)
@@ -737,3 +740,38 @@ This verifies Python test-suite behavior on these two interpreter versions.
 It does not establish bit-identical parity with the original vendor FFT/IPP
 implementation, decoded-file loader behavior, actual OpenCL execution, or
 final score parity against Similarity.exe.
+
+
+## 5K. LoadSound target-rate and PCM input contract (2026-12-12)
+
+The LoadSound variants were traced through their setup and streaming reader
+helpers. See [native-loadsound.md](native-loadsound.md) for the full
+instruction-level evidence.
+
+- Variant A (`0x1408f1c90`) passes `{3, 1, 22050}` to
+  `0x1408b4a40`, is called at `0x1408ff12b`, and supplies the stream later
+  passed to `PreciseBuild`.
+- Variant B (`0x1408f2210`) passes `{3, 1, 16000}` and is called separately
+  at `0x1408ff6a3`.
+- The context initializer reads a source-format field, divides it by the
+  requested rate, and stores the resulting floating-point ratio. The reader
+  uses that ratio to calculate source read sizes and invokes a stream callback.
+- The LoadSound routines use sample-count windows matching the requested
+  rates: 22050/11025 and 16000/8000.
+- Output vector lengths and read byte counts are handled in four-byte
+  elements, and the downstream CFFT consumes float samples.
+
+**Conclusion [high-confidence interpretation]:** the stream entering the
+PreciseBuild route is 22050 samples/s and uses 32-bit float sample elements.
+The BuildBarks upper frequency edge of 11025 Hz is exactly the Nyquist edge
+for this stream.
+
+**Still unknown:** whether tuple field `1` specifically means mono, the exact
+decoder formats and codec path, channel conversion/downmix, resampling filter,
+absolute amplitude scaling, and the exact activity-dependent trim/index rule.
+The LoadSound scan uses absolute sample magnitudes, rolling sums, threshold
+comparisons, and a vector-start shift; do not replace it with a guessed
+generic silence-trimming implementation.
+
+The independent sample-stream APIs remain float-array references. They do
+not claim to reproduce the proprietary file decoder or resampler.
