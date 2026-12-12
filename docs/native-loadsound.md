@@ -167,27 +167,43 @@ independent reference for this exact-ratio path is
 ### Non-integer ratio
 
 When `remainder != 0`, the initializer selects the callback at row offset
-`+0x18`. The callbacks maintain a fractional phase, a previous converted
-sample, an accumulator, and a count of fully consumed source samples.
+`+0x18`. It initializes:
 
-The observed operation sequence is:
+- `ctx+0x20` (phase) to float32(source_rate / target_rate);
+- `ctx+0x24` (previous sample) to 0.0;
+- `ctx+0x10` (accumulator) and `ctx+0x1c` (complete-sample count) to zero.
 
-1. While the phase exceeds 1, consume a complete converted source sample,
-   add it to the accumulator, increment the complete-sample count, and
-   subtract 1 from the phase.
-2. At the fractional boundary, combine the previous and current converted
-   samples using weights `1-phase` and `phase`.
-3. Add that boundary value to the accumulated complete samples and divide by
-   the number of contributions (`complete_count + 1)) to emit a float32
-   output sample.
-4. Add the source/target ratio to the phase and carry the remaining phase
-   into the next output interval.
+The previous-sample initialization is established by the initializer's
+64-bit zero store to `ctx+0x20` before it overwrites the phase field.
 
-This is a streaming, fractional-phase weighted-average/interpolation
-resampler. The visible code does not show a sinc or polyphase filter. The
-exact first/last-sample priming and end-of-stream flush policy still need
-separate confirmation, so the independent Python API currently exposes only
-the exact-integer-ratio reference.
+The fractional callback at `0x1408b73f0` then performs this float32
+operation sequence:
+
+1. While `phase > 1`, consume the current converted source sample, add it
+   to the accumulator, increment the complete-sample count, store it as the
+   previous sample, advance the input pointer, and subtract 1 from phase.
+2. When `phase <= 1`, read the current sample without advancing it.
+3. Calculate the boundary contribution as
+   `(1-phase)*previous + phase*current`.
+4. Emit
+   `(accumulator + boundary)/(complete_sample_count + 1)`.
+5. Add the source/target ratio to phase. If the result is at least 1, subtract
+   1, store the current sample as previous, and advance the input pointer.
+   Otherwise the same current input sample is reused on the next output.
+6. Reset accumulator and complete-sample count for the next output.
+
+This is a fractional-phase weighted-average/interpolation resampler, not
+evidence of a sinc or polyphase low-pass filter. For upsampling ratios below
+one, the zero-initialized previous sample contributes to the first boundary
+output. The reader retains callback state across streaming reads. No explicit
+end-of-stream flush call was found in the examined LoadSound path, so any
+incomplete final accumulation appears to be discarded; this tail behavior is
+a medium-confidence interpretation of the caller flow.
+
+The independent reference `resample_fractional_rate_ratio()` in
+`src/similarity/audio_input_conversion.py` reproduces this callback over a
+complete in-memory mono stream. It is not a replacement for the stateful file
+decoder or its exact chunk boundaries.
 
 ## 5. Decoder subsystem evidence
 
@@ -210,30 +226,78 @@ enabled or selected for a particular file, nor whether every listed backend
 is built in or supplied externally. The actual decoder-selection policy and
 codec-specific data path remain open.
 
-## 6. LoadSound activity scan and trimming
+## 6. LoadSound activity scan and start selection
 
-After sample conversion/rate conversion, each LoadSound variant runs an
-amplitude-dependent scan before returning the sample vector.
+After conversion/rate conversion, each LoadSound variant calculates the
+global mean absolute sample level and searches for a rising-activity window.
+The two variants use the same algorithm with different half-second windows:
 
-Observed operations include:
+| LoadSound variant | Target rate | Half-window `M` | Look-ahead stop distance |
+|---|---:|---:|---:|
+| A (PreciseBuild input) | 22050 | 11025 | 22050 |
+| B | 16000 | 8000 | 16000 |
 
-- taking absolute values of float samples with a sign-bit mask;
-- summing absolute sample magnitudes over a fixed interval;
-- maintaining rolling sums as the scan advances;
-- comparing a scaled difference/level against embedded floating-point
-  thresholds;
-- retaining a selected sample index and shifting the vector start by copying
-  the remaining bytes;
-- checking the resulting sample count against caller-supplied bounds and
-  potentially requesting more decoded data through the reader.
+### Global level and silence gate
 
-For variant A, scan constants include 22050 and 11025 samples. Variant B uses
-16000 and 8000. These are rate-relative intervals, not FFT frame sizes.
+The code computes:
 
-**[INTERPRETATION — medium confidence]** This is an activity/onset-oriented
-selection or trimming stage rather than a simple unconditional fixed-duration
-crop. The exact threshold meanings, selected-index policy, and end handling
-are not yet proven. Do not replace it with a guessed generic silence gate.
+```text
+global_mean_abs = sum(abs(samples)) / sample_count
+```
+
+If this value is below the double-precision comparison threshold 1e-6, the
+scan returns without moving the vector start.
+
+### Rising-activity search
+
+Let `M = target_sample_rate / 2`, `A` be the recent-window absolute sum,
+and `P` be the preceding-window absolute sum.
+
+- Initially, `A = sum(abs(samples[0:M]))` and `P = 0`.
+- Candidate index `i` begins at `M`; its corresponding recent-window
+  start is `k = i-M`.
+- At each candidate:
+  `rise = (A-P)/M`.
+- A candidate replaces the previous best only when both
+  `rise > global_mean_abs * 0.3330000043` and
+  `rise > best_rise`.
+- After evaluating the candidate, the preceding sum is updated by adding
+  `abs(samples[k])`; once `i >= 2*M`, it first subtracts
+  `abs(samples[k-M])`. Thus the preceding sum is a growing prefix during
+  the first half-window and then becomes a rolling M-sample window.
+- The recent sum advances one sample by subtracting
+  `abs(samples[k])` and adding `abs(samples[k+M])`.
+- Once a candidate has been selected, the scan stops when the current
+  candidate index is more than `2*M` samples beyond the best candidate.
+  This limits the search after a strong rise rather than scanning the entire
+  rest of the track.
+
+If a best candidate was found, the vector start is moved to
+`best_candidate_index - M`, i.e. the beginning of the selected recent
+half-second window. The implementation retains the samples from this offset
+to the end.
+
+### Fallback when no rising candidate exists
+
+If no candidate passes the rise threshold, the native code scans the original
+signed float sample values (not their absolute values) and selects the first
+sample strictly greater than
+`global_mean_abs * 0.10000000149`. It then moves the vector start to that
+sample. If no positive sample exceeds the threshold, the start remains zero.
+
+The absolute-value operations, rolling-window updates, constants, strict
+comparisons, candidate index, one-second stop distance, and vector-start
+adjustment are visible in the two LoadSound bodies. The fallback's direct
+comparison against the signed sample rather than its absolute value is also
+visible and is reproduced as observed, even though it is asymmetric for
+negative-polarity waveforms.
+
+The independent reference
+`loadsound_activity_start_offset()` in
+`src/similarity/audio_input_conversion.py` returns the selected sample offset.
+It uses float32 rolling updates, but the initial global mean reduction may
+differ in low bits from the native CPU-dispatched sum. This is an independent
+mathematical reference, not bit-identical native preprocessing.
 
 ## 7. Resolved and unresolved input contract
 
@@ -246,9 +310,9 @@ For the recovered PreciseBuild input path:
 | Supported source sample forms | signed int8, signed int16, float32 | High; table keys and conversion instructions |
 | Supported source channels | 1, 2, 6, 8 | High; table rows and callback input strides |
 | Channel mix | mono pass-through, stereo mean, 5.1/7.1 weighted mono | High; visible coefficients and channel positions |
-| Rate conversion | integer block average or fractional-phase weighted interpolation | High for operation sequence; edge priming/flush unresolved |
+| Rate conversion | integer block average or fractional-phase weighted interpolation | High for callback sequence; EOF tail handling medium confidence |
 | Decoder backend selected per file | unknown | Backend names observed; selection not recovered |
-| Activity trim/selection | amplitude-dependent rolling scan | Operations observed; exact policy not established |
+| Activity trim/selection | strongest qualifying half-second rise, with fallback | High for thresholds, rolling windows, stop distance, and offsets |
 | Bit-level parity | unknown | Decoder, arithmetic dispatch, and vendor implementation not fully reproduced |
 
 The independent APIs still accept already-decoded sample arrays. They do not
@@ -260,9 +324,10 @@ claim to decode MP3/FLAC/WAV files or reproduce each codec's decoder behavior.
    and establish the backend-specific values written into it.
 2. Identify the selected decoder callback and determine whether all backend
    labels correspond to built-in decoders or external components.
-3. Resolve the non-integer resampler's initial previous-sample value and
-   end-of-stream flush/tail policy.
-4. Map the amplitude-scan constants and prove the exact trim/index policy.
+3. Verify fractional-resampler EOF tail handling and chunk-boundary behavior
+   against the original application.
+4. Compare the recovered activity-start offset against controlled test files
+   and determine whether the signed-value fallback is intentional.
 5. Compare decoded float sample arrays against the original application's
    scripting API or another legitimate reference-oracle route before
    claiming end-to-end parity.
