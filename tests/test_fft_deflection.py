@@ -127,3 +127,30 @@ def test_fft_deflection_rejects_invalid_magnitude_shapes_or_values():
             np.full((12, 2048), np.nan, dtype=np.float32),
             processed_sample_count=12 * FFT_DEFLECTION_FFT_LENGTH,
         )
+
+
+
+def test_fft_deflection_constant_spectra_follow_native_pearson_both_zero_variance_case():
+    frames = np.zeros((12, 2048), dtype=np.float32)
+    result = calculate_fft_deflection_features(
+        frames,
+        processed_sample_count=12 * FFT_DEFLECTION_FFT_LENGTH,
+    )
+    np.testing.assert_array_equal(
+        result.adjacent_segment_correlations,
+        np.ones(10, dtype=np.float32),
+    )
+
+
+def test_fft_deflection_one_constant_spectrum_uses_native_zero_correlation_case():
+    frames = np.zeros((12, 2048), dtype=np.float32)
+    frames[2:] = np.arange(1, 2049, dtype=np.float32)[None, :]
+    result = calculate_fft_deflection_features(
+        frames,
+        processed_sample_count=12 * FFT_DEFLECTION_FFT_LENGTH,
+    )
+    assert result.adjacent_segment_correlations[0] == np.float32(0.0)
+    np.testing.assert_array_equal(
+        result.adjacent_segment_correlations[1:],
+        np.ones(9, dtype=np.float32),
+    )
