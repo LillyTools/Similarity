@@ -1,0 +1,122 @@
+"""Recovered 23-band adjacent-frame correlation stage of CalculateCorrelogram.
+
+The module starts from already-built 1024-bin spectral frames. It does not
+recreate PCM decoding, the native cache payload, the spectrum/frame producer,
+or the later per-band vector finalizer in 0x140905cc0.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import numpy as np
+
+CORRELOGRAM_BIN_COUNT = 1024
+CORRELOGRAM_FREQUENCY_DENOMINATOR_HZ = 11025
+CORRELOGRAM_UPPER_EDGES_HZ: tuple[int, ...] = (
+    100, 200, 300, 400, 510, 630, 770, 920,
+    1080, 1270, 1480, 1720, 2000, 2320, 2700, 3150,
+    3700, 4400, 5300, 6400, 7700, 9500, 11025,
+)
+
+
+@dataclass(frozen=True, slots=True)
+class CorrelogramBand:
+    """One half-open frequency-bin interval used by CalculateCorrelogram."""
+
+    index: int
+    lower_edge_hz: int
+    upper_edge_hz: int
+    start_bin: int
+    stop_bin: int
+
+    @property
+    def bin_count(self) -> int:
+        return self.stop_bin - self.start_bin
+
+
+def correlogram_frequency_to_bin(frequency_hz: int) -> int:
+    """Map a frequency edge using floor(f * 1024 / 11025)."""
+    if isinstance(frequency_hz, bool) or not isinstance(frequency_hz, int):
+        raise TypeError("frequency_hz must be an integer")
+    if not 0 <= frequency_hz <= CORRELOGRAM_FREQUENCY_DENOMINATOR_HZ:
+        raise ValueError("frequency_hz must be between 0 and 11025 Hz")
+    return (frequency_hz * CORRELOGRAM_BIN_COUNT) // CORRELOGRAM_FREQUENCY_DENOMINATOR_HZ
+
+
+def correlogram_bands() -> tuple[CorrelogramBand, ...]:
+    """Return the 23 ordered intervals embedded in Similarity.exe."""
+    result: list[CorrelogramBand] = []
+    lower_hz = 0
+    start_bin = 0
+    for index, upper_hz in enumerate(CORRELOGRAM_UPPER_EDGES_HZ):
+        stop_bin = correlogram_frequency_to_bin(upper_hz)
+        result.append(CorrelogramBand(index, lower_hz, upper_hz, start_bin, stop_bin))
+        lower_hz = upper_hz
+        start_bin = stop_bin
+    return tuple(result)
+
+
+CORRELOGRAM_BANDS = correlogram_bands()
+
+
+def _pearson_same_length(left: np.ndarray, right: np.ndarray) -> np.float32:
+    """Formula-level equivalent of native Similarity::CrossCorrelation."""
+    count = int(left.size)
+    x = left.astype(np.float64, copy=False)
+    y = right.astype(np.float64, copy=False)
+
+    sum_x = float(np.sum(x, dtype=np.float64))
+    sum_y = float(np.sum(y, dtype=np.float64))
+    sum_x2 = float(np.dot(x, x))
+    sum_y2 = float(np.dot(y, y))
+    dot = float(np.dot(x, y))
+
+    variance_x = max(count * sum_x2 - sum_x * sum_x, 0.0)
+    variance_y = max(count * sum_y2 - sum_y * sum_y, 0.0)
+    denominator = np.sqrt(variance_x) * np.sqrt(variance_y)
+    if denominator <= 0.0:
+        return np.float32(0.0)
+
+    score = (count * dot - sum_x * sum_y) / denominator
+    if not np.isfinite(score):
+        return np.float32(0.0)
+    return np.float32(np.clip(score, -1.0, 1.0))
+
+
+def correlate_adjacent_spectrum_frames(spectrum_frames: np.ndarray) -> np.ndarray:
+    """Build raw band-major correlations between every adjacent frame pair.
+
+    Args:
+        spectrum_frames: finite float data shaped (frame_count, 1024). Each row
+            is an already-prepared spectrum/feature frame from the upstream
+            cache path. At least two rows are required.
+
+    Returns:
+        A float32 matrix shaped (23, frame_count - 1). Row b contains the
+        Pearson correlation between band b of frame t and band b of frame
+        t+1, in increasing time order. Rows follow the native frequency-edge
+        table above.
+
+    This reproduces the observed 23-band CrossCorrelation stage before the
+    separate 0x140905cc0 post-processing/finalizer. It is not a PCM-to-feature
+    builder and must not be described as a complete native Precise file
+    representation.
+    """
+    frames = np.asarray(spectrum_frames, dtype=np.float32)
+    if frames.ndim != 2 or frames.shape[1] != CORRELOGRAM_BIN_COUNT:
+        raise ValueError("spectrum_frames must have shape (frame_count, 1024)")
+    if frames.shape[0] < 2:
+        raise ValueError("at least two adjacent spectrum frames are required")
+    if not np.isfinite(frames).all():
+        raise ValueError("spectrum_frames must contain only finite values")
+    frames = np.ascontiguousarray(frames)
+
+    result = np.empty((len(CORRELOGRAM_BANDS), frames.shape[0] - 1), dtype=np.float32)
+    for band in CORRELOGRAM_BANDS:
+        left = frames[:-1, band.start_bin:band.stop_bin]
+        right = frames[1:, band.start_bin:band.stop_bin]
+        for frame_index in range(frames.shape[0] - 1):
+            result[band.index, frame_index] = _pearson_same_length(
+                left[frame_index], right[frame_index]
+            )
+    return result
