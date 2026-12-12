@@ -1,6 +1,14 @@
 """Independent audio similarity research components."""
 
 from .audio_correlation import MatchResult, best_match, normalized_cross_correlation
+from .audio_input_conversion import (
+    LOADSOUND_SOURCE_SAMPLE_BYTES,
+    LOADSOUND_SOURCE_CHANNEL_COUNTS,
+    LOADSOUND_TARGET_SAMPLE_FORMAT_CODE,
+    LOADSOUND_TARGET_CHANNEL_LAYOUT_CODE,
+    convert_pcm_frames_to_mono_float32,
+    downsample_integer_rate_ratio,
+)
 from .fft_correlation import (
     adaptive_cross_correlation_sums,
     fft_cross_correlation_sums,
@@ -67,6 +75,12 @@ __all__ = [
     "MatchResult",
     "best_match",
     "normalized_cross_correlation",
+    "LOADSOUND_SOURCE_SAMPLE_BYTES",
+    "LOADSOUND_SOURCE_CHANNEL_COUNTS",
+    "LOADSOUND_TARGET_SAMPLE_FORMAT_CODE",
+    "LOADSOUND_TARGET_CHANNEL_LAYOUT_CODE",
+    "convert_pcm_frames_to_mono_float32",
+    "downsample_integer_rate_ratio",
     "fft_cross_correlation_sums",
     "fft_cross_correlation_sums_full",
     "fft_cross_correlation_sums_tiled",
