@@ -61,7 +61,7 @@ CORRELOGRAM_BANDS = correlogram_bands()
 
 
 def _pearson_same_length(left: np.ndarray, right: np.ndarray) -> np.float32:
-    """Formula-level equivalent of native Similarity::CrossCorrelation."""
+    """Formula-level equivalent of the unnamed scalar Pearson helper at 0x1408fbae0."""
     count = int(left.size)
     x = left.astype(np.float64, copy=False)
     y = right.astype(np.float64, copy=False)
