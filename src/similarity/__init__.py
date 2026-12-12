@@ -99,6 +99,13 @@ from .fft_deflection import (
     calculate_fft_deflection_features,
     calculate_fft_deflection_from_samples,
 )
+from .content_features import (
+    ContentFileFeatures,
+    ContentFileComparison,
+    prepare_content_features_from_pcm,
+    compare_content_file_features,
+    compare_content_pcm,
+)
 from .buildbarks_bands import (
     BuildBarksBand,
     BuildBarksBandStatistics,
@@ -207,6 +214,11 @@ __all__ = [
     "FFT_DEFLECTION_OUTPUT_COUNT",
     "calculate_fft_deflection_features",
     "calculate_fft_deflection_from_samples",
+    "ContentFileFeatures",
+    "ContentFileComparison",
+    "prepare_content_features_from_pcm",
+    "compare_content_file_features",
+    "compare_content_pcm",
     "SkeletonFeatures",
     "SKELETON_MINIMUM_INPUT_SAMPLES",
     "SKELETON_MAX_INPUT_SAMPLES",
