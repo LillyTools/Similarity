@@ -76,3 +76,67 @@ def test_invalid_shapes_and_non_finite_frames_are_rejected():
     values[0, 0] = np.nan
     with pytest.raises(ValueError):
         correlate_adjacent_spectrum_frames(values)
+
+
+
+def test_native_row_normalization_and_uint8_scaling():
+    from similarity.correlogram_bands import finalize_correlogram_feature_rows
+
+    raw = np.tile(np.array([10.0, 15.0, 20.0], dtype=np.float32), (23, 1))
+    actual = finalize_correlogram_feature_rows(raw)
+    assert actual.dtype == np.uint8
+    assert actual.shape == (23, 3)
+    np.testing.assert_array_equal(actual, np.tile([0, 128, 255], (23, 1)))
+
+
+def test_native_constant_row_skips_minmax_normalization():
+    from similarity.correlogram_bands import finalize_correlogram_feature_rows
+
+    raw = np.full((23, 4), 0.25, dtype=np.float32)
+    actual = finalize_correlogram_feature_rows(raw)
+    np.testing.assert_array_equal(actual, np.full((23, 4), 64, dtype=np.uint8))
+
+
+def test_native_near_constant_row_uses_one_micro_epsilon_guard():
+    from similarity.correlogram_bands import finalize_correlogram_feature_rows
+
+    raw = np.full((23, 2), 0.25, dtype=np.float32)
+    raw[:, 1] += np.float32(0.5e-6)
+    actual = finalize_correlogram_feature_rows(raw)
+    np.testing.assert_array_equal(actual, np.full((23, 2), 64, dtype=np.uint8))
+
+
+def test_native_byte_conversion_clamps_negative_and_overflow_values():
+    from similarity.correlogram_bands import finalize_correlogram_feature_rows
+
+    raw = np.tile(np.array([-2.0, 0.0, 0.5, 2.0], dtype=np.float32), (23, 1))
+    actual = finalize_correlogram_feature_rows(raw)
+    np.testing.assert_array_equal(actual, np.tile([0, 0, 128, 255], (23, 1)))
+
+
+def test_prepare_vector_widens_native_bytes_to_float32_in_band_major_order():
+    from similarity.correlogram_bands import (
+        finalize_correlogram_feature_rows,
+        prepare_correlogram_feature_vector,
+    )
+
+    rng = np.random.default_rng(23003)
+    frames = rng.normal(size=(6, 1024)).astype(np.float32)
+    raw = correlate_adjacent_spectrum_frames(frames)
+    quantized = finalize_correlogram_feature_rows(raw)
+    prepared = prepare_correlogram_feature_vector(frames)
+
+    assert prepared.dtype == np.float32
+    assert prepared.shape == (23 * 5,)
+    np.testing.assert_array_equal(prepared, quantized.reshape(-1).astype(np.float32))
+
+
+def test_compare_correlogram_spectrum_frames_returns_recovered_23_part_result():
+    from similarity.correlogram_bands import compare_correlogram_spectrum_frames
+
+    rng = np.random.default_rng(23004)
+    frames = rng.normal(size=(8, 1024)).astype(np.float32)
+    result = compare_correlogram_spectrum_frames(frames, frames.copy())
+
+    assert result.candidate_scores.shape == (23, 1)
+    assert result.score == pytest.approx(1.0, abs=2e-6)
