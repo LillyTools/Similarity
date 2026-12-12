@@ -24,28 +24,41 @@ the `+0x28` branch calls the 23-part Pearson comparison helper, while the
 
 This resolves the earlier uncertainty about which preparation routines feed
 the two comparison layouts. It does **not** establish that the two layouts
-are interchangeable or that they share the same cache/version semantics.
+are interchangeable or that they share the same sample-rate, FFT-window, or feature-version semantics.
 
-## 2. CalculateCorrelogram input/cache traversal
+## 2. CalculateCorrelogram CFFT frame production
 
 Function: `0x140905410–0x140905998`.
 
+**Correction to earlier notes:** `0x1408ef730`, `0x1408efc10`, and
+`0x1408efe50` are not cache setup/lookup/retrieval routines. Their matching
+embedded diagnostic strings identify them as `CFFT::Init`, `CFFT::Forward`,
+and `CFFT::Magnitude`, respectively.
+
 Observed behavior:
 
-- It requires at least `0x1800` = 6,144 float elements in the input vector.
-- It initializes a cache context with a block size of `0x800` = 2,048 floats
-  through `0x1408ef730`.
-- Each lookup passes the current input window and length `0x800` to
-  `0x1408efc10`; successful lookups are retrieved by `0x1408efe50`.
-- The input pointer advances by `0x1000` bytes = 1,024 floats per iteration.
-  The loop therefore examines overlapping 2,048-float windows with a
-  1,024-float hop.
-- For each cached payload, the caller passes pointers at payload offsets
-  `+0x4` and `+0x1004` into the vector-append helper `0x1408f2f40`.
-  The helper inserts the 1,024-float range between those addresses into the
-  accumulated float vector. The exact cache payload-generation transform is
-  not yet recovered.
+- The decoded input vector must contain at least `0x1800` = 6,144 floats.
+- `CFFT::Init` is called with transform length `0x800` = 2,048.
+- The loop calls `CFFT::Forward` with 2,048 consecutive input floats.
+- After each transform, `CFFT::Magnitude` writes `N/2+1 = 1,025`
+  positive-frequency magnitudes, including DC and Nyquist.
+- The caller appends the output range `[magnitude+1, magnitude+1025)`,
+  retaining exactly 1,024 floats and dropping only DC.
+- The input advances by `0x1000` bytes = 1,024 floats. Thus frames overlap
+  by 50%: 2,048 samples per frame and a 1,024-sample hop.
+- `CFFT::Forward` multiplies each input sample by the window coefficient
+  prepared by `CFFT::Init` before executing the real-to-complex FFT.
+- `CFFT::Magnitude` calculates `sqrt(real*real + imag*imag)` for each
+  positive-frequency complex bin. The native helper uses a fast reciprocal
+  square-root refinement for ordinary values and a square-root fallback for
+  very small values; the independent implementation preserves the equation,
+  not bitwise-identical rounding.
 
+The exact native window coefficient equation is still under investigation.
+The FFT length, overlap, input/output bin counts, DC omission, windowing stage,
+and magnitude equation are established.
+
+The 23-band Pearson stage described next runs over adjacent magnitude frames.
 ## 3. Recovered 23 frequency intervals
 
 After frame data has been accumulated, `CalculateCorrelogram` copies 23
@@ -127,7 +140,7 @@ for one of these 23 frequency intervals. This mapping is strongly supported
 by the producer loop order, equal band iteration count, and consumer's
 23-part partition loop.
 
-## 5. Remaining finalizer/cache work
+## 5. Remaining finalizer and CFFT-window work
 
 After creating the raw correlation values, `CalculateCorrelogram` calls
 `0x140905cc0`. That helper divides the accumulated vector length by 23,
@@ -143,9 +156,8 @@ raw Pearson stage before this finalizer.
 
 Still unresolved:
 
-- the upstream producer of each 1,024-bin cached frame;
-- exact contents/layout of the cache entry and whether it is a packed
-  spectrum or a transformed feature block;
+- the exact cosine-series coefficients/window type produced by CFFT::Init;
+- decoded PCM channel handling, resampling, normalization, and silence policy;
 - exact semantics of the `0x140905cc0` per-segment finalizer;
 - full PCM decoding/resampling and the conditions selecting the two
   preparation layouts;
@@ -203,5 +215,8 @@ half-integer boundaries.
 
 `src/similarity/correlogram_bands.py` provides the recovered 23-edge table,
 bin conversion, and a pure reference implementation of the raw adjacent-frame
-bandwise Pearson stage. It accepts already-prepared 1,024-bin frames. It does
-not decode audio or access the original application's cache.
+bandwise Pearson stage. It accepts already-prepared 1,024-bin positive-frequency magnitude frames
+with DC omitted. It also accepts complex FFT outputs through
+`prepare_correlogram_feature_vector_from_fft()` and
+`compare_correlogram_fft_frames()`. PCM decoding, exact native window
+coefficients, and the forward FFT implementation remain outside the module.
