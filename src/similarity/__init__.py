@@ -62,6 +62,14 @@ from .correlogram_bands import (
     prepare_correlogram_feature_vector_from_samples,
     compare_correlogram_sample_streams,
 )
+from .skeleton_features import (
+    SkeletonFeatures,
+    SKELETON_MINIMUM_INPUT_SAMPLES,
+    SKELETON_MAX_INPUT_SAMPLES,
+    SKELETON_OUTPUT_COUNT,
+    SKELETON_BUCKET_SIZE,
+    calculate_skeleton_features,
+)
 from .fft_deflection import (
     FFTDeflectionFeatures,
     FFT_DEFLECTION_FFT_LENGTH,
@@ -168,4 +176,10 @@ __all__ = [
     "FFT_DEFLECTION_OUTPUT_COUNT",
     "calculate_fft_deflection_features",
     "calculate_fft_deflection_from_samples",
+    "SkeletonFeatures",
+    "SKELETON_MINIMUM_INPUT_SAMPLES",
+    "SKELETON_MAX_INPUT_SAMPLES",
+    "SKELETON_OUTPUT_COUNT",
+    "SKELETON_BUCKET_SIZE",
+    "calculate_skeleton_features",
 ]
