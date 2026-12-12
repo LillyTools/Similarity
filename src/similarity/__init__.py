@@ -265,4 +265,5 @@ from .tag_comparison import (
     TagComparison,
     TAG_FIELD_WEIGHTS,
     compare_tag_text_fields,
+    native_windows_filename_stem,
 )
