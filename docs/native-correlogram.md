@@ -99,7 +99,7 @@ These are **not** the twelve BuildBarks bands. BuildBarks has a separate
 
 For each of the 23 frequency intervals, the routine starts with a frame
 pointer at the current band start and a second pointer 1,024 floats later.
-It calls `0x1408fbae0` (`Similarity::CrossCorrelation`) with the band width.
+It calls the unnamed helper `0x1408fbae0` with the band width. Do not attach the string `Similarity::CrossCorrelation` to this helper: its observed reference is inside `0x1408effd0`, the separate 12-slot per-offset candidate routine.
 The data pointer then advances by 1,024 floats and the loop repeats.
 
 The callee computes full-vector Pearson correlation:
@@ -151,7 +151,55 @@ Still unresolved:
   preparation layouts;
 - end-to-end parity with the original app's Precise score.
 
-## 6. Independent implementation
+
+## 6. Segment normalization and byte quantization
+
+The post-processing helper `0x140905cc0` was inspected together with its
+CPU-dispatched helpers and their concrete IPPCODE targets.
+
+For each of the 23 contiguous band rows:
+
+1. `0x140001d10` computes the row minimum and maximum.
+2. The caller calculates `range = maximum - minimum`.
+3. If `range > 1e-6`, `0x140001d40` applies
+   `(value - minimum) * (1.0 / range)` in place. The multiplier constant
+   read by the native IPP target is exactly float32 1.0.
+4. `0x140001d70` converts the full normalized vector to unsigned bytes.
+   The fifth argument is -8; helper `0x140a131f0` turns that into a
+   multiplication factor of `2^8 = 256`. The conversion path multiplies by
+   256, upper-clamps to 255, uses `cvtps2dq`, and packs with unsigned-byte
+   saturation (therefore also clamps below zero).
+
+Thus, for the usual MXCSR round-to-nearest mode:
+
+```text
+if max(row) - min(row) > 1e-6:
+    row = (row - min(row)) / (max(row) - min(row))
+byte = uint8_saturate(round_MXCSR(row * 256), 0, 255)
+```
+
+The later `0x140905fd0` preparation path passes the bytes through the
+`0x140001ce0` CPU-dispatched conversion wrapper. Its dispatched targets
+zero-extend unsigned bytes and convert them to float32, so the 23-part
+Pearson comparator receives float values whose contents are the original
+integer byte values (0 through 255), not the pre-quantized floating
+correlations.
+
+The independent implementation now exposes:
+
+- `finalize_correlogram_feature_rows()`: raw 23-row Pearson tracks to uint8.
+- `prepare_correlogram_feature_vector()`: prepared 1024-bin frames to the
+  widened float32 +0x28 comparison vector.
+- `compare_correlogram_spectrum_frames()`: both frame sets through the
+  recovered +0x28 path and its 23-part score reducer.
+
+These additions reproduce this stage after the cached spectrum-frame input.
+The exact cache-entry generation and preceding PCM/spectrum producer remain
+unresolved. The implementation models the common MXCSR round-to-nearest-even
+setting; other process rounding-control modes can alter byte conversion at
+half-integer boundaries.
+
+## 7. Independent implementation
 
 `src/similarity/correlogram_bands.py` provides the recovered 23-edge table,
 bin conversion, and a pure reference implementation of the raw adjacent-frame
