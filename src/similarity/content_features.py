@@ -50,15 +50,6 @@ class ContentFileComparison:
         return self.comparison.score
 
 
-def _validate_sample_rate(value: int, name: str) -> int:
-    if isinstance(value, bool) or not isinstance(value, (int, np.integer)):
-        raise TypeError(f"{name} must be an integer")
-    rate = int(value)
-    if rate <= 0:
-        raise ValueError(f"{name} must be positive")
-    return rate
-
-
 def prepare_content_features_from_pcm(
     pcm_samples: np.ndarray,
     *,
