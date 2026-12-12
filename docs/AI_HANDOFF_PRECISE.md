@@ -709,3 +709,31 @@ native per-band statistic and dot-product kernels use CPU/IPP-dispatched
 implementations, so low-bit float parity is not claimed. The independent
 NumPy rFFT also remains a reference backend, not a bit-identical copy of the
 vendor FFT implementation.
+
+
+## 5J. Automated validation of the BuildBarks pipeline (2026-12-12)
+
+A GitHub Actions workflow was added at
+`.github/workflows/python-tests.yml`. It installs the project with the test
+extra and runs the entire pytest suite on Python 3.10 and 3.12 for pushes and
+pull requests.
+
+The run triggered by commit
+`f4bc4b0f491b8b45c6b47c223fbb7d72f4ab9130` completed successfully:
+
+- Python 3.10: **128 passed**.
+- Python 3.12: **128 passed**.
+
+The run is available at:
+https://github.com/LillyTools/Similarity/actions/runs/48949525710
+
+The BuildBarks-specific tests now cover the 5-slot rolling four-frame ring,
+four-frame lag, exact `N-7` output length, 12-band correlation, min/max and
+uint8 finalization, float32 widening, the 4096-point decoded-sample adapter,
+and an identical-input comparison through the complete +0x20 sample-stream
+reference path.
+
+This verifies Python test-suite behavior on these two interpreter versions.
+It does not establish bit-identical parity with the original vendor FFT/IPP
+implementation, decoded-file loader behavior, actual OpenCL execution, or
+final score parity against Similarity.exe.
