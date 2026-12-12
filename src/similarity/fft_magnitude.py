@@ -101,3 +101,156 @@ def precise_build_magnitude_frames(fft_output: np.ndarray) -> np.ndarray:
         fft_length=4096,
         omit_dc=True,
     )
+
+
+
+def native_symmetric_hann_window(fft_length: int) -> np.ndarray:
+    """Build the symmetric Hann window recovered from CFFT::Init.
+
+    The native window builder uses theta=2*pi/(N-1), obtains cosine values
+    for theta and 2*theta, then uses a paired Chebyshev recurrence to generate
+    the symmetric coefficients:
+
+        w[n] = 0.5 * (1 - cos(2*pi*n/(N-1)))
+
+    The native builder special-cases N=3 by explicitly setting both endpoints
+    to zero; the middle coefficient remains its initialized value 1.0. The
+    CFFT initializer itself accepts power-of-two transform sizes, while this
+    lower-level window equation is defined for every integer N >= 3.
+
+    The independent implementation evaluates the cosine expression directly
+    in float64 and rounds once to float32. The native path uses a double-
+    precision recurrence and then converts pairs to float32, so small
+    coefficient differences may accumulate; this is mathematical parity,
+    not a bit-identical reproduction of the native recurrence.
+    """
+    if isinstance(fft_length, bool) or not isinstance(fft_length, (int, np.integer)):
+        raise TypeError("fft_length must be an integer")
+    if fft_length < 3:
+        raise ValueError("fft_length must be at least 3")
+
+    length = int(fft_length)
+    positions = np.arange(length, dtype=np.float64)
+    phase = (2.0 * np.pi * positions) / float(length - 1)
+    window = 0.5 * (1.0 - np.cos(phase))
+    window[0] = 0.0
+    window[-1] = 0.0
+    return np.ascontiguousarray(window.astype(np.float32))
+
+
+def apply_native_cfft_window(frames: np.ndarray) -> np.ndarray:
+    """Multiply one or more complete real input frames by the native Hann window.
+
+    The transform length is taken from the last axis. This reproduces the
+    elementwise float multiplication performed by CFFT::Forward before its
+    real-to-complex transform. It does not execute the FFT.
+    """
+    values = np.asarray(frames, dtype=np.float32)
+    if values.ndim < 1 or values.shape[-1] < 3:
+        raise ValueError("frames must have a final dimension of at least 3 samples")
+    if not np.isfinite(values).all():
+        raise ValueError("frames must contain only finite samples")
+
+    window = native_symmetric_hann_window(int(values.shape[-1]))
+    return np.ascontiguousarray(
+        np.multiply(values, window, dtype=np.float32),
+        dtype=np.float32,
+    )
+
+
+def frame_audio_for_cfft(
+    samples: np.ndarray,
+    *,
+    fft_length: int,
+    hop_length: int | None = None,
+) -> np.ndarray:
+    """Split a mono sample vector into complete overlapping CFFT input frames.
+
+    Native call sites use a 50% overlap:
+      - CalculateCorrelogram: N=2048, hop=1024.
+      - PreciseBuild: N=4096, hop=2048.
+
+    Incomplete trailing samples are ignored; the native loops do not zero-pad
+    an incomplete final frame. The default hop is fft_length//2.
+    """
+    if isinstance(fft_length, bool) or not isinstance(fft_length, (int, np.integer)):
+        raise TypeError("fft_length must be an integer")
+    if fft_length <= 0 or fft_length % 2:
+        raise ValueError("fft_length must be a positive even integer")
+
+    width = int(fft_length)
+    if hop_length is None:
+        hop = width // 2
+    else:
+        if isinstance(hop_length, bool) or not isinstance(hop_length, (int, np.integer)):
+            raise TypeError("hop_length must be an integer")
+        hop = int(hop_length)
+    if hop <= 0:
+        raise ValueError("hop_length must be positive")
+
+    data = np.asarray(samples, dtype=np.float32)
+    if data.ndim != 1 or data.size == 0:
+        raise ValueError("samples must be a non-empty one-dimensional vector")
+    if not np.isfinite(data).all():
+        raise ValueError("samples must contain only finite values")
+    if data.size < width:
+        raise ValueError("samples must contain at least one complete FFT frame")
+
+    frame_count = 1 + (data.size - width) // hop
+    starts = np.arange(frame_count, dtype=np.int64) * hop
+    offsets = np.arange(width, dtype=np.int64)
+    indices = starts[:, None] + offsets[None, :]
+    return np.ascontiguousarray(data[indices], dtype=np.float32)
+
+
+def cfft_magnitude_frames_from_samples(
+    samples: np.ndarray,
+    *,
+    fft_length: int,
+    hop_length: int | None = None,
+    omit_dc: bool = False,
+) -> np.ndarray:
+    """Reference the native CFFT frame/window/forward-FFT/magnitude sequence.
+
+    This is a CPU reference using NumPy's real FFT. It applies the recovered
+    native Hann window, computes rfft, casts the complex spectrum to complex64,
+    then applies the independently reconstructed magnitude equation.
+
+    It is not guaranteed to match the vendor FFT backend bit-for-bit. The
+    decoded sample stream must already have the correct sample rate, channel
+    layout, amplitude scale and silence treatment; those loader semantics
+    have not yet been fully established.
+    """
+    frames = frame_audio_for_cfft(
+        samples,
+        fft_length=fft_length,
+        hop_length=hop_length,
+    )
+    windowed = apply_native_cfft_window(frames)
+    spectrum = np.fft.rfft(windowed, n=int(fft_length), axis=-1)
+    spectrum = np.asarray(spectrum, dtype=np.complex64)
+    return positive_frequency_magnitudes(
+        spectrum,
+        fft_length=int(fft_length),
+        omit_dc=omit_dc,
+    )
+
+
+def correlogram_magnitude_frames_from_samples(samples: np.ndarray) -> np.ndarray:
+    """Run the 2048-point, 1024-hop CFFT reference and omit DC."""
+    return cfft_magnitude_frames_from_samples(
+        samples,
+        fft_length=2048,
+        hop_length=1024,
+        omit_dc=True,
+    )
+
+
+def precise_build_magnitude_frames_from_samples(samples: np.ndarray) -> np.ndarray:
+    """Run the 4096-point, 2048-hop CFFT reference and omit DC."""
+    return cfft_magnitude_frames_from_samples(
+        samples,
+        fft_length=4096,
+        hop_length=2048,
+        omit_dc=True,
+    )
