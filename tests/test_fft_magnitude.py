@@ -189,3 +189,11 @@ def test_cfft_sample_frame_output_does_not_silently_pad_tail():
             fft_length=2048,
             hop_length=1024,
         )
+
+
+
+def test_frame_audio_for_cfft_requires_power_of_two_length():
+    from similarity.fft_magnitude import frame_audio_for_cfft
+
+    with pytest.raises(ValueError):
+        frame_audio_for_cfft(np.ones(30), fft_length=6)
