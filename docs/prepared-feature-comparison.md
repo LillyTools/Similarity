@@ -56,3 +56,13 @@ longer/shorter input ordering, identical 12-slot data, sequence and matrix
 input forms, and input validation. These tests validate the independent
 mathematical implementation; they do not establish end-to-end parity against
 the original application.
+
+
+## BuildBarks-generated slots
+
+The repository now includes a reference producer for the +0x20 path from
+already-prepared 4096-point magnitude frames. See
+`docs/native-bark-bands.md` and `buildbarks_temporal_features()` in
+`src/similarity/buildbarks_bands.py`. It generates twelve per-band temporal
+Pearson sequences by comparing rolling four-frame spectrum sums four frames
+apart, then applies PreciseBuild's per-slot min/max and uint8 finalization.
