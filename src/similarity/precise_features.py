@@ -9,7 +9,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-import numpy as np
 
 from .audio_input_conversion import prepare_loadsound_pcm_stream
 from .buildbarks_bands import (
