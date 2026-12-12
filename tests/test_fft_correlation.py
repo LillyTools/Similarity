@@ -137,7 +137,7 @@ def test_adaptive_dot_products_match_direct_pearson_insertion():
     from similarity.native_pearson import correlate_pearson_candidates
 
     rng = np.random.default_rng(8712)
-    template = rng.normal(size=173).astype(np.float32)
+    template = rng.normal(size=512).astype(np.float32)
     signal = rng.normal(size=6000).astype(np.float32)
     signal[2317:2317 + template.size] = template
     dots, plan = adaptive_cross_correlation_sums(signal, template)
