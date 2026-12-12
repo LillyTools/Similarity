@@ -41,7 +41,7 @@ See [prepared-feature-comparison.md](docs/prepared-feature-comparison.md) for th
 - src/similarity/precise_prepared_comparison.py — prepared-feature 23-part and bidirectional 12-slot comparison wrappers.
 - src/similarity/fft_magnitude.py — recovered symmetric Hann window, 50%-overlap CFFT framing, NumPy real-FFT reference, CFFT magnitude reference, and positive-frequency bin extraction for 2048/4096-point transforms.
 - src/similarity/correlogram_bands.py — recovered 23-band adjacent-frame Pearson correlation, min/max normalization, byte quantization, and +0x28 comparison preparation from decoded samples or complex 2048-point FFT outputs.
-- src/similarity/buildbarks_bands.py — recovered BuildBarks frequency edges, 2048-bin partition, per-band mean/sample-std statistics, and centered/scaled calculation.
+- src/similarity/buildbarks_bands.py — recovered BuildBarks frequency edges, five-slot rolling four-frame spectral sums, twelve lag-four per-band Pearson time series, PreciseBuild byte finalization, and +0x20 comparison adapters.
 - src/similarity/kernels/fft_correlation.cl — independent OpenCL C kernels.
 - docs/reverse-engineering-notes.md — binary and algorithm analysis.
 - docs/native-correlatepearson-math.md — recovered CorrelatePearson formula and evidence.
