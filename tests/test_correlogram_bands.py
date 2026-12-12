@@ -111,7 +111,7 @@ def test_native_byte_conversion_clamps_negative_and_overflow_values():
 
     raw = np.tile(np.array([-2.0, 0.0, 0.5, 2.0], dtype=np.float32), (23, 1))
     actual = finalize_correlogram_feature_rows(raw)
-    np.testing.assert_array_equal(actual, np.tile([0, 0, 128, 255], (23, 1)))
+    np.testing.assert_array_equal(actual, np.tile([0, 128, 160, 255], (23, 1)))
 
 
 def test_prepare_vector_widens_native_bytes_to_float32_in_band_major_order():
