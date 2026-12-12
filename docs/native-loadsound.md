@@ -71,6 +71,24 @@ The initializer also maps the source sample-format code to a byte width
 (1/2/6/8), and calculates source bytes per frame. For the fixed target codes
 3 and 1, it calculates four output bytes per frame: one float32 sample.
 
+The metadata fields consumed by the initializer are now separated
+from the requested target tuple:
+
+- decoder-info offset `+0x08`: source sample-format code;
+- decoder-info offset `+0x0c`: source channel-layout code;
+- decoder-info offset `+0x10`: source sample rate in samples/s.
+
+The initializer reads the packed format/layout pair from the eight bytes at
+`info+0x08`, reads the sample rate from `info+0x10`, then divides that rate
+by the requested target rate from the third tuple member. The `+0x10` field is
+therefore the source sample rate, **not** the source sample-format code.
+
+`CAudioDecoder::GetInfo` is the protocol operation that populates the
+caller-supplied decoder-info buffer: it sends command 4, validates response
+code 4 and a zero status, then reads `0x60c` bytes into that buffer. The
+precise structure definition and meanings of fields outside the three
+consumed offsets remain untyped.
+
 ## 3. Channel conversion and amplitude scaling
 
 The callbacks combine each interleaved source frame into one mono float32
@@ -280,8 +298,8 @@ selection policy is not yet established.
 
 ### Decoder-open process protocol
 
-The main executable's decoder selection boundary is now traced more
-precisely:
+The client-side protocol is now traced across `Open`, `GetInfo`,
+`GetData`, `ReadCmd`, and the process-link I/O helpers.
 
 - `CDecoderLink::Reinit` reaches `CProcessLink::Reinit` at
   `0x1408bea20` when the process link is not initialized.
@@ -290,32 +308,45 @@ precisely:
   obtains the current executable path, and constructs a companion executable
   path by appending `_log.exe` to the application basename. It then calls
   `CreateProcessW` with handle inheritance enabled.
-- The `CProcessLink` object stores the child process handle. The decoder
-  command path uses that process handle with `DuplicateHandle` and a
-  shared-memory mapping, so the decoder command channel is connected to this
-  companion process. The names `CProcessLink::ProcessLog`, `Read`, and
-  `Write` also occur in the binary. The suffix `_log.exe` alone does not
-  establish that the process is only a logger; the same process-link object
-  carries the decoder protocol.
-- `CAudioDecoder::Open` writes command ID `2` into the shared command
-  buffer, serializes the input item/path data, and calls
-  `CDecoderLink::ReadCmd` (`0x1408bc220`). The response includes a decoder
-  ID. The caller checks the response and passes that ID to
-  `CDecoderLink::Mapping` (`0x1408b8620`), which retrieves the corresponding
-  registry record. Mapping itself does not choose the decoder.
-- `ReadCmd` creates/maps shared memory as needed, duplicates the mapping
-  handle into the companion process, and exchanges protocol messages through
-  the process link. Its read loop also recognizes protocol message type
-  `0x0f`.
+- `CProcessLink::Read` (`0x1408bfa30`) and `Write`
+  (`0x1408bff10`) use overlapped `ReadFile`/`WriteFile` operations and
+  handle partial transfers. This named pipe carries the protocol control
+  messages and ordinary fixed-size payloads.
+- `CAudioDecoder::Open` (`0x1408b8af0`) sends a 32-bit command value
+  `2` through `CProcessLink::Write`. It then serializes the path using
+  helper `0x1408b9af0`: a 16-bit byte length followed by that many path
+  bytes. The helper rejects lengths above `0xffff`. `ReadCmd`
+  (`0x1408bc220`) reads the response message code; Open expects code `2`,
+  reads a 32-bit status, and on status zero reads a 12-byte result block
+  into the decoder object's state. The fields in that 12-byte block have
+  not yet been assigned proven meanings.
+- `CAudioDecoder::GetInfo` (`0x1408b92b0`) sends command `4`, expects
+  response code `4`, reads a 32-bit status, and on status zero reads
+  `0x60c` bytes into the caller-provided info buffer. The conversion
+  initializer consumes source format at info+`0x08`, channel layout at
+  info+`0x0c`, and sample rate at info+`0x10`.
+- `CAudioDecoder::GetData` (`0x1408b9650`) sends command `5`, expects
+  response code `5`, reads a 32-bit status and then a 32-bit mapping
+  token. The token is resolved through a bounds-checked local mapping
+  lookup; the function returns the corresponding mapping/view pointer and
+  the token to its caller. This token is a data-mapping reference, not
+  established evidence of the selected codec backend ID.
+- `ReadCmd` has a special branch for response message type `0x0f`.
+  It reads a requested mapping size, creates an unnamed file mapping,
+  maps it locally, duplicates the mapping handle into the companion process,
+  and sends the mapping handshake back over the pipe. The protocol then
+  resumes reading the requested command response. This is the bulk-data
+  shared-memory path; it is distinct from the ordinary named-pipe control
+  messages above.
 
-**Conclusion:** the main executable contains the decoder registry/defaults
-and the client side of the open protocol, but the actual backend decision is
-returned by the companion process. The supplied main executable does not
-contain enough of that companion's implementation to prove the precise
-extension matching, backend priority, failed-open fallback order, or codec
-module-loading behavior. Do not infer those rules from the order of the
-twelve default records.
-
+**Conclusion:** the main executable exposes the decoder registry/defaults,
+the named-pipe client protocol, and the shared-memory transfer handshake.
+The exact codec backend selected for a particular file is still not
+identified from the main executable. In particular, do not treat the
+12-byte Open result block or the GetData mapping token as a proven decoder
+backend ID. Extension matching, backend priority, failed-open fallback,
+and codec-module loading remain in the companion process and are not
+recoverable from this executable alone.
 
 ## 6. LoadSound activity scan and start selection
 
@@ -402,7 +433,7 @@ For the recovered PreciseBuild input path:
 | Supported source channels | 1, 2, 6, 8 | High; table rows and callback input strides |
 | Channel mix | mono pass-through, stereo mean, 5.1/7.1 weighted mono | High; visible coefficients and channel positions |
 | Rate conversion | integer block average or fractional-phase weighted interpolation | High for callback sequence; EOF tail handling medium confidence |
-| Decoder backend selected per file | companion process returns selected decoder ID | Client-side protocol observed; worker selection rules unavailable |
+| Decoder backend selected per file | unknown | Open/GetInfo/GetData client protocol is observed; GetData's mapping token is not a proven backend ID |
 | Activity trim/selection | strongest qualifying half-second rise, with fallback | High for thresholds, rolling windows, stop distance, and offsets |
 | Bit-level parity | unknown | Decoder, arithmetic dispatch, and vendor implementation not fully reproduced |
 
