@@ -81,6 +81,7 @@ __all__ = [
     "LOADSOUND_TARGET_CHANNEL_LAYOUT_CODE",
     "convert_pcm_frames_to_mono_float32",
     "downsample_integer_rate_ratio",
+    "resample_fractional_rate_ratio",
     "fft_cross_correlation_sums",
     "fft_cross_correlation_sums_full",
     "fft_cross_correlation_sums_tiled",
