@@ -237,3 +237,40 @@ def compare_correlogram_fft_frames(
     first = prepare_correlogram_feature_vector_from_fft(first_fft_output)
     second = prepare_correlogram_feature_vector_from_fft(second_fft_output)
     return compare_prepared_23_part_features(first, second)
+
+
+
+def prepare_correlogram_feature_vector_from_samples(decoded_samples: np.ndarray) -> np.ndarray:
+    """Prepare +0x28 features from an already-decoded sample stream.
+
+    The reference applies the recovered 2048-point symmetric Hann window,
+    uses a 1024-sample hop, runs NumPy rfft, drops the DC magnitude, then
+    executes the existing 23-band Pearson/min-max/uint8 stages.
+
+    The input is assumed to be the mono float32 stream that the native
+    CalculateCorrelogram call receives. This function does not decode files,
+    resample, downmix channels, normalize amplitude, or remove silence.
+    NumPy's FFT is a mathematical reference, not the original vendor backend.
+    """
+    from .fft_magnitude import correlogram_magnitude_frames_from_samples
+
+    magnitude_frames = correlogram_magnitude_frames_from_samples(decoded_samples)
+    return prepare_correlogram_feature_vector(magnitude_frames)
+
+
+def compare_correlogram_sample_streams(
+    first_samples: np.ndarray,
+    second_samples: np.ndarray,
+):
+    """Compare two already-decoded mono sample streams through the +0x28 path.
+
+    This connects decoded samples to the recovered 2048-point window/FFT/
+    magnitude reference, the 23-band quantized feature builder, and the
+    existing 23-part Pearson comparison. Loader semantics and vendor FFT
+    backend parity remain outside this API.
+    """
+    from .precise_prepared_comparison import compare_prepared_23_part_features
+
+    first = prepare_correlogram_feature_vector_from_samples(first_samples)
+    second = prepare_correlogram_feature_vector_from_samples(second_samples)
+    return compare_prepared_23_part_features(first, second)
