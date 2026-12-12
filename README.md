@@ -14,7 +14,7 @@ This repository is not the original application's source code, is not affiliated
 - Pairwise comparison wrappers that connect the recovered candidate-generation math to the 23-part and 12-slot aggregators for already-prepared feature data.
 - Binary analysis notes separating observed facts, public documentation, inferences, and unresolved details.
 
-Important scope boundary: the per-offset Pearson equation and the 23-part / 12-slot aggregations have independent implementations. An adaptive direct/full/tiled CPU cross-product planner is also available. Reference CPU pipelines now process already-decoded one-dimensional float sample streams through the recovered symmetric Hann window and NumPy FFTs: the +0x28 path builds 23 bandwise adjacent-frame correlation sequences, normalizes and byte-quantizes them, and computes the 23-part comparison; the +0x20 path builds 12 lag-four, four-frame-summed BuildBarks descriptor sequences, normalizes and byte-quantizes them, and computes the bidirectional 12-slot comparison. These are independent mathematical references, not bit-identical copies of the vendor decoder, FFT, or IPP routines. The LoadSound path feeding PreciseBuild is now understood to convert signed int8, signed int16, or float32 source samples with 1/2/6/8 channels into float32 mono at 22050 samples/s. Mono/stereo/5.1/7.1 mixing coefficients and integer/fractional resampling callback structures have been recovered. The remaining input-side gaps are codec-specific decoder selection and exact EOF/chunk-boundary parity; native IPP/FFT low-bit parity and end-to-end score parity against the original app remain open. CalculateFFTDeflection and CalculateSkeleton are independently implemented, and their global spectrum / Skeleton / Deflection outputs are combined by the recovered CompareFile weighted-RMS score. Similarity's Content and Precise methods are distinct.
+Important scope boundary: the per-offset Pearson equation and the 23-part / 12-slot aggregations have independent implementations. An adaptive direct/full/tiled CPU cross-product planner is also available. Reference CPU pipelines process decoded sample streams through the recovered symmetric Hann window and NumPy FFTs: the +0x28 path builds 23 bandwise adjacent-frame correlation sequences, normalizes and byte-quantizes them, and computes the 23-part comparison; the +0x20 path builds 12 lag-four, four-frame-summed BuildBarks descriptor sequences, normalizes and byte-quantizes them, and computes the bidirectional 12-slot comparison. A shared LoadSound PCM adapter now converts external decoder PCM (signed int8, signed int16, or float32; 1/2/6/8 channels) to float32 mono, performs the recovered integer/fractional resampling, and applies the activity-start selection. The joined `content_features.py` and `precise_features.py` APIs carry this prepared PCM through the independent Content and Precise feature builders and comparison stages. They do not decode compressed audio files or reproduce the companion decoder process. Native IPP/FFT low-bit parity, decoder selection/EOF chunk behavior, and end-to-end parity against the original app remain open. CalculateFFTDeflection, CalculateSkeleton, and the three-component CompareFile weighted-RMS score are independently implemented. Similarity's Tags, Content, and Precise methods are separate comparison paths.
 
 ## Install
 
@@ -31,7 +31,9 @@ See [prepared-feature-comparison.md](docs/prepared-feature-comparison.md) for th
 ## Main modules
 
 - src/similarity/audio_correlation.py — direct CPU Pearson correlation baseline.
-- src/similarity/audio_input_conversion.py — recovered LoadSound PCM conversion, mono downmix coefficients, exact/fractional resampling references, activity-start selection, and default decoder registry metadata.
+- src/similarity/audio_input_conversion.py — recovered LoadSound conversion, mono downmix, integer/fractional resampling, activity selection, default decoder metadata, and the shared prepare_loadsound_pcm_stream() API.
+- src/similarity/content_features.py — joined external-PCM-to-Content features and CompareFile score.
+- src/similarity/precise_features.py — joined external-PCM-to-BuildBarks/PrecisePrecalculate descriptors and bidirectional Precise score.
 - src/similarity/fft_deflection.py — recovered 4096/4096 CFFT temporal spectrum buckets, frequency-bin weighting, and ten adjacent-segment Pearson values.
 - src/similarity/skeleton_features.py — recovered 100 fixed-width waveform moment buckets and the native 1/(2n) scalar formula.
 - src/similarity/content_comparison.py — native scalar Pearson edge cases and the 0.6/0.2/0.2 spectrum/Skeleton/Deflection weighted-RMS score.
@@ -51,7 +53,8 @@ See [prepared-feature-comparison.md](docs/prepared-feature-comparison.md) for th
 - src/similarity/buildbarks_bands.py — recovered BuildBarks frequency edges, five-slot rolling four-frame spectral sums, twelve lag-four per-band Pearson time series, PreciseBuild byte finalization, and +0x20 adapters including explicit PrecisePrecalculate from magnitude frames or decoded samples.
 - tests/test_fft_deflection.py — CalculateFFTDeflection's temporal segment, weighted spectrum, threshold, and sample-stream regression tests.
 - tests/test_skeleton_features.py — CalculateSkeleton's fixed bucket width, partial bucket, scaling formula, and input-boundary tests.
-- tests/test_content_comparison.py — CompareFile's three Pearson components, degenerate variance cases, weights, and validation.
+- tests/test_content_comparison.py and tests/test_content_features.py — CompareFile's three Pearson components and joined LoadSound-to-Content PCM pipeline.
+- tests/test_precise_features.py — joined LoadSound-to-BuildBarks-to-PrecisePrecalculate PCM pipeline.
 - tests/test_sequence_similarity.py and tests/test_tag_comparison.py — UTF-16 substring matching, four-field Tags behavior, and edge cases.
 - src/similarity/kernels/fft_correlation.cl — independent OpenCL C kernels.
 - docs/reverse-engineering-notes.md — binary and algorithm analysis.
@@ -63,8 +66,8 @@ See [prepared-feature-comparison.md](docs/prepared-feature-comparison.md) for th
 - docs/native-bark-bands.md — BuildBarks frequency edges, bin ranges, and per-band calculation.
 - docs/prepared-feature-comparison.md — prepared-feature comparison and explicit PrecisePrecalculate integration details.
 - docs/native-correlogram.md — recovered 23-band correlogram, CFFT magnitude handoff, and byte-quantization finalizer.
-- docs/native-loadsound.md — LoadSound source-format table, mono/stereo/5.1/7.1 conversion coefficients, integer/fractional resampling callbacks, activity-start scan, decoder IDs/defaults, and remaining codec-selection unknowns.
-- docs/native-content-comparison.md — native CompareFile three-feature layout, scalar Pearson edge cases, and weighted score.
+- docs/native-loadsound.md — LoadSound source-format table, channel-mix coefficients, integer/fractional resampling, activity-start scan, decoder IDs/defaults, and shared PCM stream adapter.
+- docs/native-content-comparison.md — native CompareFile three-feature layout, scalar Pearson edge cases, weighted score, and joined PCM reference path.
 - docs/native-tag-comparison.md — native Tags string layout, UTF-16 substring similarity, and four-field aggregation.
 - docs/native-precise-callgraph.md — function-by-function Precise call graph, including CalculateFFTDeflection and the mapped PrecisePrecalculate array contract.
 
@@ -82,8 +85,9 @@ The OpenCL kernel is independently authored and uses a conventional radix-2 deci
 The GitHub Actions workflow at
 `.github/workflows/python-tests.yml` runs the complete pytest suite on
 Python 3.10 and 3.12 for pushes and pull requests. The latest verified run
-completed with **203 passed** on both versions, including BuildBarks,
-LoadSound PCM/resampling/activity references, the BuildBarks-to-
-PrecisePrecalculate bridge, both Precise comparison branches,
-CalculateFFTDeflection, CalculateSkeleton, and the CompareFile three-feature
-score.
+https://github.com/LillyTools/Similarity/actions/runs/48957296499
+completed with **226 passed** on both versions. Coverage includes LoadSound
+PCM conversion/resampling/activity selection, the joined Content and Precise
+PCM pipelines, BuildBarks/PrecisePrecalculate, both Precise comparison
+branches, Tags matching, CalculateFFTDeflection, CalculateSkeleton, and the
+CompareFile three-feature score.
