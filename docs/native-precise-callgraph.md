@@ -29,7 +29,7 @@ Confidence labels:
 | `Similarity::PrecisePrecalculate` | `0x1408f16a0–0x1408f1801` | 353 B | Iterates 12 descriptors at 24-byte stride. |
 | `Similarity::PreciseBuild` | `0x1408f1810–0x1408f1c82` | 1,138 B | Minimum input 4,096 float elements; calls BuildBarks; post-processes 12 descriptors. |
 | `Similarity::BuildBarks` | `0x1408f2740–0x1408f2cfa` | 1,466 B | Minimum input 16,384 float elements; four 2,048-element processing slices and 12 output iterations are visible. |
-| `CAudioComparer::CalculateFFTDeflection` | `0x1408fd980–0x1408fe305` | 2,437 B | Minimum input 4,096; processing capped at 661,500 elements; 12 feature slots involved. |
+| `CAudioComparer::CalculateFFTDeflection` | `0x1408fd980–0x1408fe305` | 2,437 B | 4096/4096 CFFT frames; 11 temporal spectra, global weighted spectrum, and 10 adjacent Pearson values. |
 | `CAudioComparer::CalculateSkeleton` | `0x1408fe310–0x1408fe5fb` | 747 B | Builds a per-bucket standard-deviation sequence. |
 | `CAudioComparer::InnerPrepareFile` | `0x1408fe600–0x1408ffd80` | 6,016 B | Calls audio loading and feature preparation stages. |
 | `CAudioComparer::PrepareFile` | `0x1408ffe20–0x14090028d` | 1,133 B | Higher-level per-file preparation wrapper. |
@@ -148,20 +148,84 @@ backend. Do not describe this CFFT frame-generation stage as a cache lookup.
 
 Function: `0x1408fd980–0x1408fe305`.
 
-**Observed:**
+The upstream feature producer is now reconstructed.
 
-- Requires at least 4,096 float elements.
-- Limits the amount processed to at most 661,500 elements.
-- Operates over twelve descriptor/feature slots.
-- Uses helper routines on the input and output vectors; the native function body contains neighborhood/offset-style vector arithmetic.
+### Input, frame and output contract
 
-**Unknown:**
+- Input is the float32 mono LoadSound stream passed in from `InnerPrepareFile`.
+- It requires at least 4096 input samples.
+- It caps processing at `0xA17FC = 661500` samples (30 seconds at the 22050 Hz LoadSound target rate).
+- It uses a 4096-point CFFT with a **4096-sample hop**: unlike PreciseBuild, these frames do not overlap.
+- Each frame produces 2049 magnitudes; the routine drops DC and retains bins 1..2048.
+- Number of frames is `1 + floor((processed_samples - 4096)/4096)`, at most 161.
+- It creates eleven time-segment accumulators, each 2048 float32 values, plus one global 2048-bin accumulator.
+- A fixed ten-float output vector is initialized to zero.
 
-- The exact FFT frame size/hop used by this routine is not established by this body alone.
-- The exact meaning of “Deflection” and the resulting feature array has not yet been proven.
-- Do not infer that it performs a single conventional FFT per block merely from the method name.
+The caller provides two distinct output vectors: the second output vector receives
+the global weighted-average spectrum (2048 floats), and the third output vector
+receives the ten adjacent-segment correlations. `CalculateSkeleton` writes to
+a separate output vector and is not one of the eleven spectrum accumulators.
 
-The next analysis should resolve its helper callees and trace where the 12 resulting arrays are consumed.
+### Eleven temporal segment assignment
+
+Let N be the capped number of input samples and t the zero-based FFT frame index.
+The frame is assigned to:
+
+```text
+segment(t) = floor(t * (11 * 4096) / N)
+```
+
+Each magnitude frame is added to both the global spectrum and its selected
+segment spectrum. The segment count is incremented once per assigned frame.
+This partitions the processed duration into eleven temporal regions; it is not
+an eleven-frame sliding window.
+
+### Frequency-bin weighting and adjacent segment comparison
+
+For bin index i=1..2048 and an accumulator containing C frames, the native
+normalization is:
+
+```text
+weight(i,C) = (2*i) * (1 / (2*C)) = i/C
+weighted[i] = accumulated_magnitude[i] * weight(i,C)
+```
+
+The implementation preserves the visible float32 operation order: calculate
+`1/(2*C)`, multiply it by `2*i`, then multiply by the accumulated magnitude.
+The global spectrum uses C=total frame count; each of the eleven segment
+spectra uses its own frame count.
+
+If there are at most eleven FFT frames, the ten-value output remains all zero.
+For more than eleven frames, the function calls scalar Pearson helper
+`0x1408fbae0` ten times:
+
+```text
+correlation[j] = clamp(Pearson(segment[j], segment[j+1]), 0, 1)
+                 for j = 0..9
+```
+
+The Pearson helper calculates the scalar cross-product, means and standard
+deviations over all 2048 bins, sanitizes invalid results, and clamps the final
+coefficient to [0,1]. Thus these ten values measure spectral-shape similarity
+between adjacent temporal segments. They are not the twelve BuildBarks
+frequency-band descriptors and are not produced by the +0x20 comparator.
+
+### Independent implementation
+
+The repository now implements the mathematical producer in
+`src/similarity/fft_deflection.py`:
+
+- `calculate_fft_deflection_features()` builds the global and eleven
+  segment spectra from already-computed magnitude frames.
+- `calculate_fft_deflection_from_samples()` applies the recovered Hann
+  window and 4096/4096 CFFT framing, then uses NumPy rFFT as the reference FFT.
+- `FFTDeflectionFeatures` returns the 2048-bin global spectrum, eleven
+  segment spectra and frame counts, and the ten adjacent Pearson values.
+
+The implementation is independently authored. Vendor FFT/IPP low-bit parity,
+decoder-worker behavior, and end-to-end score parity against Similarity.exe
+are not claimed.
+
 
 ## 6. CalculatePrecise — two alternate feature-data layouts
 
@@ -451,7 +515,7 @@ The disassembly shows multiple wrapper implementations (e.g. `0x140019180`, `0x1
 InnerPrepareFile
   ├─ LoadSound variant A (requested processing rate 22050; float-sample stream)
   ├─ CalculateCorrelogram
-  ├─ CalculateFFTDeflection
+  ├─ CalculateFFTDeflection (global spectrum + ten temporal correlations)
   ├─ CalculateSkeleton
   ├─ [conditional] PreciseBuild
   │     └─ BuildBarks
@@ -491,7 +555,7 @@ Prioritize work in this order:
 2. Inspect `Similarity::CorrelatePearson` to determine how its score is derived and what it returns per segment.
 3. Trace `0x1408f13c0` and `0x1408effd0` to finish the alternate `+0x20` branch's scalar aggregation.
 4. Recover codec-specific decoder selection and validate reader EOF/chunk-boundary behavior; PCM conversion, downmix coefficients, integer/fractional resampling, and activity-start selection are now established.
-5. Analyze helper callees used by `CalculateFFTDeflection`, particularly `0x1408f06e0`, `0x1408f2f40`, `0x1408f3130`, and helpers used in the 12-slot loop.
+5. Validate the recovered `CalculateFFTDeflection` global/segment outputs against controlled original-app runs; continue only on any remaining helper-level numerical discrepancies.
 6. Trace the twelve band-statistic output pointers through PreciseBuild to prove the exact descriptor-to-frequency-band mapping.
 7. Trace codec-specific decoder selection and validate reader EOF/chunk-boundary behavior against the original application; see native-loadsound.md.
 8. Map the remaining FFT plan/window fields and the 12-slot BuildBarks descriptor outputs.
