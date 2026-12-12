@@ -671,3 +671,54 @@ successive comparison spectra are accumulated into the per-band output
 sequences still needs a complete data-flow implementation. The 4096-point
 Hann-framed magnitude stream and the twelve-band scalar primitives exist,
 but they are not yet connected into complete twelve descriptor arrays.
+
+
+## 5I. Full BuildBarks temporal descriptor producer (2026-12-12)
+
+The ring-buffer and temporal correlation logic in
+`Similarity::BuildBarks` (`0x1408f2740–0x1408f2cfa`) has been resolved.
+
+- BuildBarks requires at least `0x4000` = 16,384 floats, which is eight
+  2048-bin magnitude frames.
+- It initializes a 5 x 2048 float32 ring buffer.
+- Slot 0 is the sum of the first four magnitude frames.
+- Slots 1, 2, and 3 are created with successive rolling updates:
+  `R[s] = R[s-1] - X[s-1] + X[s+3]`.
+- For each subsequent incoming frame `X[t]`, the current ring slot is
+  updated with `R[current] = R[previous] - X[t-4] + X[t]`. The slot is
+  advanced modulo five. The reference slot selected at the same time is
+  exactly four frame positions earlier.
+- This yields a comparison between `sum(X[k:k+4])` and
+  `sum(X[k+4:k+8])` at each time step.
+- For each of the twelve BuildBarks bands, the code computes the cross-product
+  across that band's bins, divides by the band bin count, subtracts the
+  product of the two means, and multiplies by both inverse-population-
+  standard-deviation scales. This is Pearson correlation across frequency
+  bins for the two four-frame aggregate spectra.
+- There is no correlation clamp at this BuildBarks stage. The twelve scalar
+  results are appended to the twelve descriptors in ascending band order.
+- With N input magnitude frames, each descriptor contains exactly N-7 values.
+
+PreciseBuild then finalizes each descriptor independently: min/max, normalize
+when range > 1e-6, multiply by 256, saturate to unsigned byte, and later widen
+to float32 integer-valued samples for the +0x20 comparator.
+
+The repository now implements this complete mathematical producer in
+`src/similarity/buildbarks_bands.py`:
+
+- `buildbarks_temporal_features()`: float32 five-slot rolling four-frame
+  sums plus twelve bandwise lag-four Pearson time series.
+- `finalize_buildbarks_descriptors()`: the per-slot min/max and byte stage.
+- `prepare_buildbarks_feature_slots()`: build, quantize, and widen twelve
+  descriptors.
+- `prepare_buildbarks_feature_slots_from_samples()`: 4096-point Hann/FFT/
+  magnitude reference followed by BuildBarks and byte finalization.
+- `compare_buildbarks_spectrum_frames()` and
+  `compare_buildbarks_sample_streams()`: connect the generated descriptor
+  arrays to the recovered bidirectional +0x20 comparison stage.
+
+The implementation mirrors float32 ring-buffer add/subtract order. The
+native per-band statistic and dot-product kernels use CPU/IPP-dispatched
+implementations, so low-bit float parity is not claimed. The independent
+NumPy rFFT also remains a reference backend, not a bit-identical copy of the
+vendor FFT implementation.
