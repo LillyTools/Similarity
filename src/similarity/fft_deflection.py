@@ -11,6 +11,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from .content_comparison import native_scalar_pearson
 from .fft_magnitude import cfft_magnitude_frames_from_samples
 
 FFT_DEFLECTION_FFT_LENGTH = 4096
@@ -96,20 +97,13 @@ def _native_weighted_average(
 
 
 def _positive_pearson(left: np.ndarray, right: np.ndarray) -> np.float32:
-    """Pearson over all 2048 bins, sanitized and clamped to [0, 1]."""
-    x = np.asarray(left, dtype=np.float64)
-    y = np.asarray(right, dtype=np.float64)
-    x_centered = x - np.mean(x, dtype=np.float64)
-    y_centered = y - np.mean(y, dtype=np.float64)
-    x_energy = float(np.dot(x_centered, x_centered))
-    y_energy = float(np.dot(y_centered, y_centered))
-    denominator = np.sqrt(x_energy) * np.sqrt(y_energy)
-    if not np.isfinite(denominator) or denominator <= 0.0:
-        return np.float32(0.0)
+    """Use the shared native scalar Pearson edge cases, then clamp to [0, 1].
 
-    score = float(np.dot(x_centered, y_centered)) / denominator
-    if not np.isfinite(score):
-        return np.float32(0.0)
+    The CalculateFFTDeflection callback calls the same scalar helper used by
+    CompareFile. Consequently two constant spectra correlate as 1.0, while
+    exactly one constant spectrum correlates as 0.0.
+    """
+    score = native_scalar_pearson(left, right)
     return np.float32(np.clip(score, 0.0, 1.0))
 
 
