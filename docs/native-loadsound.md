@@ -81,7 +81,43 @@ float samples, but record channel conversion/downmix semantics as unresolved.
 The first tuple value `3` may identify a sample-format enum. Do not label it
 as a specific API constant without proving the receiving structure and enum.
 
-## 4. LoadSound activity scan and trimming
+## 4. Decoder subsystem evidence
+
+**[BINARY-OBSERVED]** The executable contains the following decoder-layer names:
+
+- `CAudioDecoder::Open`, `CAudioDecoder::Close`,
+  `CAudioDecoder::GetInfo`, and `CAudioDecoder::GetData`;
+- `CDecoderLink::Mapping`, `Reinit`, `ReadCmd`, `PurgeMapping`,
+  `LoadDefaults`, and `LoadDecoders`.
+
+The decoder settings strings include these backend names:
+
+- Windows Media Format (WMF)
+- Microsoft Media Foundation (MMF)
+- DirectShow
+- Audio Compression Manager (ACM)
+- FLAC
+- Monkey Audio
+- Musepack
+- Ogg Vorbis
+- WavPack
+- Apple QuickTime Framework
+- Apple Core Audio
+- Opus
+- The True Audio (TTA)
+
+A nearby default extension list includes entries such as `fla/flac`,
+`ogg/oga`, `ape`, `wv/wvc`, `mpc/mpp/mp+`, `opus`, and `tta`.
+
+**Evidence boundary:** these strings prove that the executable has a decoder
+mapping/configuration layer and that these backend names are part of its
+decoder settings. They do not prove which backend is enabled on a given
+machine, which decoder is selected for a particular file, or that every
+listed backend is built into this executable rather than supplied externally.
+The actual `CAudioDecoder::GetData` implementation and selected callback
+remain to be traced.
+
+## 5. LoadSound activity scan and trimming
 
 After decoding/resampling, each LoadSound variant runs an amplitude-dependent
 scan before returning the sample vector.
@@ -113,7 +149,7 @@ and whether the routine should be described as silence trimming, onset
 alignment, or another activity-based crop have not yet been conclusively
 recovered. Do not reproduce this stage by guessing a generic silence gate.
 
-## 5. Resolved and unresolved input contract
+## 6. Resolved and unresolved input contract
 
 For the recovered PreciseBuild input path, the current contract can be stated
 as follows:
@@ -126,14 +162,14 @@ as follows:
 | Resampling | source/target ratio is calculated and used by reader sizing | Strong evidence of conversion; exact filter/kernel unknown |
 | Amplitude scaling | unknown | Not established |
 | Activity trim/selection | amplitude-dependent rolling scan | Operations observed; exact policy not established |
-| Decoder / supported codecs | unknown | Reader callback and codec-specific details not recovered |
+| Decoder options | decoder class/mapping names and 13 backend labels are present in the binary; the selected backend for a file is unknown | Names observed; actual decoder implementation/selection not recovered |
 | Float-level parity | unknown | Vendor conversion and FFT numerical behavior not reproduced |
 
 The independent sample-stream APIs should continue to accept decoded float
 arrays. They must not imply that they decode MP3/FLAC/WAV files or duplicate
 Similarity.exe's resampler and trim logic.
 
-## 6. Next investigations
+## 7. Next investigations
 
 1. Trace the object that supplies the source-format fields read by
    `0x1408b4a40`, including its population and lifetime.
