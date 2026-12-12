@@ -447,14 +447,14 @@ The disassembly shows multiple wrapper implementations (e.g. `0x140019180`, `0x1
 
 ```text
 InnerPrepareFile
-  ├─ LoadSound variant A (helper receives numeric option 22050)
+  ├─ LoadSound variant A (requested processing rate 22050; float-sample stream)
   ├─ CalculateCorrelogram
   ├─ CalculateFFTDeflection
   ├─ CalculateSkeleton
   ├─ [conditional] PreciseBuild
   │     └─ BuildBarks
   │          └─ 12 descriptor-slot post-processing passes
-  └─ LoadSound variant B (helper receives numeric option 16000) on a separate branch
+  └─ LoadSound variant B (requested processing rate 16000; separate branch)
 
 CalculatePrecise
   ├─ if both objects contain +0x28 feature pointers:
