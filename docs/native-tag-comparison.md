@@ -285,3 +285,26 @@ confirms their order.
 The same GetInfo response size is requested at additional call sites
 `0x1408f7c35`, `0x140910695`, and `0x1409201a5`; the examined
 main-executable paths do not relabel those text buffers.
+
+### Corroborating title/artist/album helper metadata
+
+The executable also contains an independent tag-helper configuration path:
+
+- Default helper names are stored as `helperTitles`, `helperArtists`,
+  `helperAlbums`, followed by helperComments/helperYears/helperTracks.
+  Their string addresses are `0x140d78320`, `0x140d78330`, and
+  `0x140d78340` for the first three.
+- Constructor/setup code at `0x140984d40` places these first three helper
+  names into successive records, in Title, Artist, Album order.
+- The separate key table contains `TAG_TITLE`, `TAG_ARTIST`, and
+  `TAG_ALBUM` at `0x140d78380`, `0x140d78390`, and `0x140d783a0`.
+  Helper code at `0x1409817b0` registers/looks up those keys in that same
+  order.
+
+This is corroborating evidence that the application treats title, artist,
+and album as a conventional ordered group. It makes the candidate GetInfo
+interpretation above more plausible, but it is **not a direct dataflow link**
+from these helper-name records to the three opaque 0x200-byte GetInfo
+buffers. The semantic mapping therefore remains a high-confidence inference
+until the companion GetInfo writer or a controlled response capture confirms
+the buffer contents.
