@@ -226,6 +226,58 @@ enabled or selected for a particular file, nor whether every listed backend
 is built in or supplied externally. The actual decoder-selection policy and
 codec-specific data path remain open.
 
+### Default decoder registry and settings merge
+
+Further disassembly resolves the default registry construction:
+
+- `CDecoderLink::LoadDecoders` is at `0x1408bcc00`; it calls
+  `0x1408bc740` to create the default records before merging stored settings.
+- The default builder appends twelve 0xd0-byte records through
+  `0x1408bbaf0`. The record begins with a one-based decoder ID, an enabled
+  flag, and an extension string.
+- The one-based ID-to-name switch at `0x1408bd000` decrements the ID before
+  dispatching to the name table. This establishes IDs 1..13 for the audio
+  backends listed above. IDs 14 and 15 map to GDI Plus and Apple Image I/O,
+  which are image decoders and are not audio decoder entries.
+- `LoadDecoders` walks the persisted decoder settings and matches them by
+  decoder ID. When an entry matches, it replaces the default enabled flag
+  and extension string. Therefore the defaults below are starting values,
+  not immutable policy.
+
+The twelve native default records are inserted in this order:
+
+| ID | Decoder | Default enabled | Default extensions |
+|---:|---|:---:|---|
+| 5 | FLAC | Yes | `fla flac` |
+| 8 | Ogg Vorbis | Yes | `ogg oga` |
+| 6 | Monkey Audio | Yes | `ape` |
+| 9 | WavPack | Yes | `wv wvc` |
+| 7 | Musepack | Yes | `mpc mpp mp+` |
+| 12 | Opus | Yes | `opus` |
+| 13 | TTA | Yes | `tta` |
+| 1 | WMF | Yes | `*` |
+| 2 | Media Foundation | Yes | `*` |
+| 10 | Apple QuickTime | Yes | `*` |
+| 3 | DirectShow | No | `*` |
+| 4 | ACM | Yes | `*` |
+
+ID 11 (Apple Core Audio) appears in the name switch but is not present in this
+Windows executable's twelve default audio records. The `*` entries mean the
+default extension filter is a wildcard; they do not guarantee that a given
+backend can open every file type.
+
+The independent metadata constants
+`LOADSOUND_AUDIO_DECODER_NAMES` and
+`LOADSOUND_DEFAULT_DECODER_CONFIG` in
+`src/similarity/audio_input_conversion.py` record this ID/name table and
+these twelve defaults. They do not implement plugin loading or codec decode.
+
+**Still unresolved:** the actual codec module selected for a particular
+audio file, any backend-specific fallback ordering after failed opens, and
+the behavior when a decoder is unavailable. The `CAudioDecoder::Open`
+control flow and `CDecoderLink::Mapping` lookup were located, but the full
+selection policy is not yet established.
+
 ## 6. LoadSound activity scan and start selection
 
 After conversion/rate conversion, each LoadSound variant calculates the
