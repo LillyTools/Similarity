@@ -179,3 +179,53 @@ def test_integer_ratio_resampler_requires_mono_finite_input():
         downsample_integer_rate_ratio(
             np.array([1.0, np.nan]), source_sample_rate=44100, target_sample_rate=22050
         )
+
+
+
+def test_fractional_resampler_uses_phase_weighted_boundary_average():
+    samples = np.array([2, 4, 6, 8, 10, 12], dtype=np.float32)
+    actual = resample_fractional_rate_ratio(
+        samples, source_sample_rate=3, target_sample_rate=2
+    )
+    expected = np.array([2.5, 6.0, 8.5, 12.0], dtype=np.float32)
+    assert actual.dtype == np.float32
+    np.testing.assert_array_equal(actual, expected)
+
+
+def test_fractional_upsampler_uses_zero_initialized_previous_sample():
+    samples = np.array([3, 6, 9], dtype=np.float32)
+    actual = resample_fractional_rate_ratio(
+        samples, source_sample_rate=2, target_sample_rate=3
+    )
+    expected = np.array([2.0, 4.0, 6.0, 8.0], dtype=np.float32)
+    np.testing.assert_allclose(actual, expected, rtol=0, atol=1e-6)
+
+
+def test_fractional_resampler_rejects_integer_ratios_and_invalid_rates():
+    with pytest.raises(ValueError):
+        resample_fractional_rate_ratio(
+            np.ones(6, dtype=np.float32),
+            source_sample_rate=48000,
+            target_sample_rate=16000,
+        )
+    with pytest.raises(ValueError):
+        resample_fractional_rate_ratio(
+            np.ones(6, dtype=np.float32),
+            source_sample_rate=0,
+            target_sample_rate=22050,
+        )
+
+
+def test_fractional_resampler_requires_mono_finite_samples():
+    with pytest.raises(ValueError):
+        resample_fractional_rate_ratio(
+            np.ones((2, 3), dtype=np.float32),
+            source_sample_rate=48000,
+            target_sample_rate=22050,
+        )
+    with pytest.raises(ValueError):
+        resample_fractional_rate_ratio(
+            np.array([1.0, np.nan], dtype=np.float32),
+            source_sample_rate=48000,
+            target_sample_rate=22050,
+        )
