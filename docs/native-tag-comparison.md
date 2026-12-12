@@ -213,9 +213,11 @@ The independent implementation now provides
 backslash/final-dot slicing and copies the other three source strings without
 renaming them.
 
-**Remaining evidence boundary:** the exact source-object assignments for
-`+0x28`, `+0x48`, and `+0x68` have not been found. Keep those three labels
-neutral; do not infer their identity from the public field list.
+**Remaining evidence boundary:** the source-object assignments for
+`+0x28`, `+0x48`, and `+0x68` are now recovered through the GetInfo
+buffer copies below. Their semantic labels remain inferred because the
+companion process that fills those buffers was not supplied. Keep those
+three labels neutral in code until that ABI is confirmed.
 
 ### Current confidence
 
