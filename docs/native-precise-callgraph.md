@@ -36,7 +36,7 @@ Confidence labels:
 | `CAudioComparer::CompareFile` | `0x1409003b0–0x1409014a5` | 4,341 B | Pairwise comparison dispatcher. |
 | `CAudioComparer::BlockCL` | `0x140903690–0x1409039fb` | — | OpenCL block operation. |
 | `CAudioComparer::ProcessCL` | `0x140903a00–0x14090421e` | — | OpenCL processing coordinator. |
-| `CAudioComparer::CalculateCorrelogram` | `0x140905410–0x140905998` | 1,416 B | Prepares and processes correlation-oriented vectors. |
+| `CAudioComparer::CalculateCorrelogram` | `0x140905410–0x140905998` | 1,416 B | Runs 2048-point CFFT frames at 1024-float hop, removes DC, and creates 23 bandwise adjacent-frame correlations. |
 | comparison helper | `0x1409059a0–0x140905cba` | 794 B | Partitions two input arrays into 23 segments and invokes CorrelatePearson per segment. |
 | vector-copy helper | `0x140905fd0–0x140906121` | 337 B | Copies vector data after ensuring destination capacity/size. |
 | `CAudioComparer::CalculatePrecise` | `0x140906970–0x1409073c2` | 2,642 B | New-data branch invokes PrecisePrecalculate and the 23-segment compare helper. |
@@ -97,14 +97,27 @@ This is the population standard deviation of the samples in each bucket.
 
 ### PreciseBuild — `0x1408f1810–0x1408f1c82`
 
+**Correction to earlier notes:** the functions called at `0x1408ef730`,
+`0x1408efc10`, and `0x1408efe50` are the native `CFFT::Init`,
+`CFFT::Forward`, and `CFFT::Magnitude` methods, not a cache lookup path.
+
 **Observed:**
 
-- It rejects/does not proceed with an input shorter than 4096 float elements.
-- It processes the input in 4096-float cache windows with a 2048-float hop. For each window it performs a cache lookup; on success it appends 2048 floats from the cached block, beginning four bytes into that block.
-- It calls `BuildBarks` directly at `0x1408f19c5` after collecting the cached block contributions.
-- After BuildBarks succeeds, it iterates twelve descriptors, each 24 bytes apart, and invokes per-slot helpers `0x140001d10`, `0x140001d40`, and `0x140001d70`.
+- It rejects/does not proceed with an input shorter than 4,096 float elements.
+- It initializes a CFFT transform with `N=4096`.
+- It processes 4,096-float input frames with a 2,048-float hop.
+- Each `CFFT::Forward` call applies the initialized window and executes the
+  real-to-complex FFT.
+- `CFFT::Magnitude` produces 2,049 magnitudes. PreciseBuild appends the
+  range beginning at `magnitude+1), so the 2,048 non-DC values are retained.
+- Once the magnitude stream has been accumulated, it calls `BuildBarks`.
+- After BuildBarks succeeds, it iterates twelve descriptors, each 24 bytes
+  apart, and invokes per-slot helpers `0x140001d10`, `0x140001d40`, and
+  `0x140001d70`.
 
-**Interpretation boundary:** the cached 4096-float window/hop structure is visible, but the process that originally generated those cache entries is not yet resolved. Do not claim that this function itself performs the FFT for each window.
+**Still unknown:** the exact window coefficient formula and the upstream
+PCM decode/resampling path. Do not describe this CFFT frame-generation stage
+as a cache lookup.
 
 ### BuildBarks — `0x1408f2740–0x1408f2cfa`
 
@@ -460,11 +473,11 @@ Prioritize work in this order:
 1. Trace helper `0x1409059a0`'s returned scalar A and 23-element vector, then identify the semantic meaning of every returned value.
 2. Inspect `Similarity::CorrelatePearson` to determine how its score is derived and what it returns per segment.
 3. Trace `0x1408f13c0` and `0x1408effd0` to finish the alternate `+0x20` branch's scalar aggregation.
-4. Identify whether the `+0x28` and `+0x20` representations map to different format/cache versions, algorithm generations, or preparation modes. Do not label them without evidence.
+4. Identify the exact CFFT window coefficients and confirm the input decoder/resampling/channel contract feeding both preparation paths.
 5. Analyze helper callees used by `CalculateFFTDeflection`, particularly `0x1408f06e0`, `0x1408f2f40`, `0x1408f3130`, and helpers used in the 12-slot loop.
 6. Trace the twelve band-statistic output pointers through PreciseBuild to prove the exact descriptor-to-frequency-band mapping.
 7. Confirm the decoder options passed through the two LoadSound variants; do not assume the numeric 22,050 and 16,000 arguments definitively indicate output sample rates until the callee is understood.
-8. Map the cache layout associated with the `+0x28` and `+0x20` feature pointers.
+8. Map the remaining FFT plan/window fields and the 12-slot BuildBarks descriptor outputs.
 9. Only then implement complete independent Precise fingerprint creation and final score calculation.
 
 ## 10. Current conclusion
