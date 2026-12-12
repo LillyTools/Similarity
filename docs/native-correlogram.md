@@ -148,19 +148,12 @@ iterates over each equal-sized segment, calls dispatch helpers
 `0x140001d10` and conditionally `0x140001d40`, then calls
 `0x140001d70` on the full vector.
 
-The exact statistical meaning and operation of those dispatched helpers is
-not proven yet. In particular, this note does not label them as min/max,
-mean/std-dev, or a specific normalization. The independent
-`correlate_adjacent_spectrum_frames()` API implements only the confirmed
-raw Pearson stage before this finalizer.
+The helper's operation is now resolved: it computes per-row min/max, conditionally normalizes each row when its range exceeds 1e-6, then converts the flattened feature stream to saturated unsigned bytes using a scale factor of 256. The resulting bytes are widened to float32 before CalculatePrecise compares the 23 partitions. See the exact operation sequence in section 6.
 
 Still unresolved:
 
 - the exact cosine-series coefficients/window type produced by CFFT::Init;
 - decoded PCM channel handling, resampling, normalization, and silence policy;
-- exact semantics of the `0x140905cc0` per-segment finalizer;
-- full PCM decoding/resampling and the conditions selecting the two
-  preparation layouts;
 - end-to-end parity with the original app's Precise score.
 
 
@@ -200,13 +193,13 @@ correlations.
 The independent implementation now exposes:
 
 - `finalize_correlogram_feature_rows()`: raw 23-row Pearson tracks to uint8.
-- `prepare_correlogram_feature_vector()`: prepared 1024-bin frames to the
-  widened float32 +0x28 comparison vector.
+- `prepare_correlogram_feature_vector()`: 1024-bin magnitude frames with DC
+  omitted to the widened float32 +0x28 comparison vector.
 - `compare_correlogram_spectrum_frames()`: both frame sets through the
   recovered +0x28 path and its 23-part score reducer.
 
-These additions reproduce this stage after the cached spectrum-frame input.
-The exact cache-entry generation and preceding PCM/spectrum producer remain
+These additions reproduce this stage after the CFFT magnitude-frame input.
+The exact CFFT window coefficients and preceding PCM decoder/resampler remain
 unresolved. The implementation models the common MXCSR round-to-nearest-even
 setting; other process rounding-control modes can alter byte conversion at
 half-integer boundaries.
@@ -216,7 +209,7 @@ half-integer boundaries.
 `src/similarity/correlogram_bands.py` provides the recovered 23-edge table,
 bin conversion, and a pure reference implementation of the raw adjacent-frame
 bandwise Pearson stage. It accepts already-prepared 1,024-bin positive-frequency magnitude frames
-with DC omitted. It also accepts complex FFT outputs through
+with DC omitted. It also accepts complex CFFT outputs through
 `prepare_correlogram_feature_vector_from_fft()` and
 `compare_correlogram_fft_frames()`. PCM decoding, exact native window
 coefficients, and the forward FFT implementation remain outside the module.
