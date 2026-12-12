@@ -197,3 +197,5 @@ def test_frame_audio_for_cfft_requires_power_of_two_length():
 
     with pytest.raises(ValueError):
         frame_audio_for_cfft(np.ones(30), fft_length=6)
+    with pytest.raises(ValueError):
+        frame_audio_for_cfft(np.ones(30), fft_length=2)
