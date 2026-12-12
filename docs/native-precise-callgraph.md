@@ -479,7 +479,9 @@ The LoadSound setup tuple is now understood as
 `{target_format=float32, target_channels=mono, target_rate}`. Source PCM
 conversion, downmix coefficients, and the integer/fractional resampling
 callback structures are documented in [native-loadsound.md](native-loadsound.md).
-Codec selection and the exact activity-trim policy remain unresolved.
+Codec-specific decoder selection and exact reader EOF/chunk-boundary
+behavior remain unresolved. The fractional callback and activity-start scan
+are documented in [native-loadsound.md](native-loadsound.md).
 
 ## 9. What should the next AI do next?
 
@@ -488,10 +490,10 @@ Prioritize work in this order:
 1. Trace helper `0x1409059a0`'s returned scalar A and 23-element vector, then identify the semantic meaning of every returned value.
 2. Inspect `Similarity::CorrelatePearson` to determine how its score is derived and what it returns per segment.
 3. Trace `0x1408f13c0` and `0x1408effd0` to finish the alternate `+0x20` branch's scalar aggregation.
-4. Recover decoder selection and the exact LoadSound amplitude-dependent sample-selection policy; PCM format conversion, mono downmix coefficients, and integer/fractional resampler callback structures are now established.
+4. Recover codec-specific decoder selection and validate reader EOF/chunk-boundary behavior; PCM conversion, downmix coefficients, integer/fractional resampling, and activity-start selection are now established.
 5. Analyze helper callees used by `CalculateFFTDeflection`, particularly `0x1408f06e0`, `0x1408f2f40`, `0x1408f3130`, and helpers used in the 12-slot loop.
 6. Trace the twelve band-statistic output pointers through PreciseBuild to prove the exact descriptor-to-frequency-band mapping.
-7. Trace codec-specific decoder selection and validate fractional-resampler edge/flush handling and sample-selection behavior against the original application; see native-loadsound.md.
+7. Trace codec-specific decoder selection and validate reader EOF/chunk-boundary behavior against the original application; see native-loadsound.md.
 8. Map the remaining FFT plan/window fields and the 12-slot BuildBarks descriptor outputs.
 9. Only then implement complete independent Precise fingerprint creation and final score calculation.
 
