@@ -229,3 +229,49 @@ def test_fractional_resampler_requires_mono_finite_samples():
             source_sample_rate=48000,
             target_sample_rate=22050,
         )
+
+
+
+def test_loadsound_activity_scan_selects_loudness_rise_start():
+    samples = np.array([0, 0, 0, 0] + [10] * 12, dtype=np.float32)
+    assert loadsound_activity_start_offset(
+        samples, target_sample_rate=8
+    ) == 4
+
+
+def test_loadsound_activity_scan_fallback_uses_first_positive_sample():
+    samples = np.array([0.0, 1.0, 0.0], dtype=np.float32)
+    assert loadsound_activity_start_offset(
+        samples, target_sample_rate=8
+    ) == 1
+
+
+def test_loadsound_activity_scan_fallback_does_not_take_absolute_value():
+    samples = np.array([-1.0, -2.0, -3.0], dtype=np.float32)
+    assert loadsound_activity_start_offset(
+        samples, target_sample_rate=8
+    ) == 0
+
+
+def test_loadsound_activity_scan_ignores_silence_and_empty_input():
+    assert loadsound_activity_start_offset(
+        np.zeros(32, dtype=np.float32), target_sample_rate=8
+    ) == 0
+    assert loadsound_activity_start_offset(
+        np.array([], dtype=np.float32), target_sample_rate=8
+    ) == 0
+
+
+def test_loadsound_activity_scan_validates_rate_and_input():
+    with pytest.raises(ValueError):
+        loadsound_activity_start_offset(
+            np.ones(8, dtype=np.float32), target_sample_rate=0
+        )
+    with pytest.raises(ValueError):
+        loadsound_activity_start_offset(
+            np.ones((2, 4), dtype=np.float32), target_sample_rate=8
+        )
+    with pytest.raises(ValueError):
+        loadsound_activity_start_offset(
+            np.array([1.0, np.nan], dtype=np.float32), target_sample_rate=8
+        )
