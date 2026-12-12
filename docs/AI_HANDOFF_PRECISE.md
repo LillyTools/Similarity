@@ -1029,6 +1029,12 @@ Tests in `tests/test_skeleton_features.py` cover the minimum input, partial
 bucket, fixed bucket boundaries, the factor-two formula, maximum input cap,
 and invalid data.
 
+The GitHub Actions run at
+https://github.com/LillyTools/Similarity/actions/runs/48955609600 completed
+successfully with Python 3.10 **176 passed** and Python 3.12 **176 passed**.
+This validates the independent reference and its tests, not the semantic
+meaning or downstream use of the native Skeleton vector.
+
 **Unknown:** the method name is visible, and the numeric descriptor formula
 is now known, but the precise acoustic interpretation and downstream consumer
 of these 100 values are not yet established.
