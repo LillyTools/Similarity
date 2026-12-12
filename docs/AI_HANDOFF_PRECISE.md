@@ -1109,3 +1109,49 @@ independent implementation and test suite; it does not prove bit-identical
 IPP scalar reductions or the original application's end-to-end score.
 
 Full callsite notes are in [native-content-comparison.md](native-content-comparison.md).
+
+
+## 5S. PrecisePrecalculate byte widening and rolling-stat arrays (2026-12-12)
+
+The `+0x20` comparison caller now has a mapped data-preparation contract.
+
+- Each side contains twelve 24-byte vector descriptors under its feature
+  collection at object offset +0x20. The native path checks the first slot's
+  element count against M=300 and iterates twelve slots.
+- `0x140001ce0` is a CPU-dispatched unsigned-byte-to-float32 converter.
+  AVX implementations use zero-extension and integer-to-float conversion.
+  Byte value b is widened to float32(b); this conversion does not scale by
+  1/255 or otherwise normalize the byte range.
+- The caller converts the first side's twelve byte descriptors into twelve
+  float32 vectors, then calls `0x1408f06e0` on each vector.
+- `PrecisePrecalculate` (`0x1408f16a0`) performs the same work for the
+  other side: byte-to-float32 widening followed by per-slot rolling stats.
+- The first output of `0x1408f06e0` (R9) is the rolling mean vector.
+  Its fifth stack argument receives the inverse-standard-deviation vector.
+  Both contain N-M+1 candidates.
+- The rolling equations are:
+  `mean=sum(Xwindow)/M`;
+  `variance=max(sum(Xwindow²)/M-mean²,1e-6)`;
+  `inverse_std=1/sqrt(variance)`.
+- `0x1408f13c0` receives the first side's float features, means and inverse
+  stds, then the second side's corresponding arrays; it is called twice with
+  sides swapped.
+
+The independent API is in `src/similarity/precise_precalculate.py`:
+
+- `prepare_precise_precalculate_slots()` validates twelve byte-valued slot
+  descriptors, widens them to float32, and builds the twelve rolling-stat
+  pairs.
+- `compare_precise_precalculated_slots()` consumes two prepared sets and
+  constructs the forward/reverse candidate matrices and final 12-slot score.
+
+Tests in `tests/test_precise_precalculate.py` cover unsigned-byte widening,
+rolling mean/inverse-standard-deviation arrays, validation, and parity against
+the existing prepared-feature comparison API.
+
+The code CI run for commit
+`93f6f4868bd58beb569169ffa4ebad711662db72` completed successfully with
+Python 3.10 and 3.12; the package-root export commit
+`337067fca77252d583c86cbdd2add4554e953f0b` has a separate CI run to verify.
+This verifies reference behavior, not bit-identical SIMD/IPP results or
+original-application end-to-end parity.
