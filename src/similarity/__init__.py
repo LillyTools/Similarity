@@ -20,6 +20,12 @@ from .precise_prepared_comparison import (
     compare_prepared_12_slot_features,
     compare_prepared_23_part_features,
 )
+from .fft_magnitude import (
+    complex_fft_magnitudes,
+    positive_frequency_magnitudes,
+    correlogram_magnitude_frames,
+    precise_build_magnitude_frames,
+)
 from .correlogram_bands import (
     CorrelogramBand,
     CORRELOGRAM_BANDS,
@@ -30,6 +36,8 @@ from .correlogram_bands import (
     finalize_correlogram_feature_rows,
     prepare_correlogram_feature_vector,
     compare_correlogram_spectrum_frames,
+    prepare_correlogram_feature_vector_from_fft,
+    compare_correlogram_fft_frames,
 )
 from .buildbarks_bands import (
     BuildBarksBand,
@@ -64,6 +72,10 @@ __all__ = [
     "Prepared23Comparison",
     "compare_prepared_12_slot_features",
     "compare_prepared_23_part_features",
+    "complex_fft_magnitudes",
+    "positive_frequency_magnitudes",
+    "correlogram_magnitude_frames",
+    "precise_build_magnitude_frames",
     "CorrelogramBand",
     "CORRELOGRAM_BANDS",
     "CORRELOGRAM_UPPER_EDGES_HZ",
@@ -73,6 +85,8 @@ __all__ = [
     "finalize_correlogram_feature_rows",
     "prepare_correlogram_feature_vector",
     "compare_correlogram_spectrum_frames",
+    "prepare_correlogram_feature_vector_from_fft",
+    "compare_correlogram_fft_frames",
     "BuildBarksBand",
     "BuildBarksBandStatistics",
     "buildbarks_band_statistics",
