@@ -34,6 +34,7 @@ See [prepared-feature-comparison.md](docs/prepared-feature-comparison.md) for th
 - src/similarity/audio_input_conversion.py — recovered LoadSound PCM conversion, mono downmix coefficients, exact/fractional resampling references, activity-start selection, and default decoder registry metadata.
 - src/similarity/fft_deflection.py — recovered 4096/4096 CFFT temporal spectrum buckets, frequency-bin weighting, and ten adjacent-segment Pearson values.
 - src/similarity/skeleton_features.py — recovered 100 fixed-width waveform moment buckets and the native 1/(2n) scalar formula.
+- src/similarity/content_comparison.py — native scalar Pearson edge cases and the 0.6/0.2/0.2 spectrum/Skeleton/Deflection weighted-RMS score.
 - src/similarity/native_pearson.py — recovered Pearson formula plus correlate_pearson_candidates_auto().
 - src/similarity/fft_correlation.py — 512-point block FFT, full DFT, tiled overlap-save DFT and target-5-inspired route planner.
 - src/similarity/opencl_audio.py — direct-parallel OpenCL baseline.
@@ -47,6 +48,7 @@ See [prepared-feature-comparison.md](docs/prepared-feature-comparison.md) for th
 - src/similarity/buildbarks_bands.py — recovered BuildBarks frequency edges, five-slot rolling four-frame spectral sums, twelve lag-four per-band Pearson time series, PreciseBuild byte finalization, and +0x20 comparison adapters.
 - tests/test_fft_deflection.py — CalculateFFTDeflection's temporal segment, weighted spectrum, threshold, and sample-stream regression tests.
 - tests/test_skeleton_features.py — CalculateSkeleton's fixed bucket width, partial bucket, scaling formula, and input-boundary tests.
+- tests/test_content_comparison.py — CompareFile's three Pearson components, degenerate variance cases, weights, and validation.
 - src/similarity/kernels/fft_correlation.cl — independent OpenCL C kernels.
 - docs/reverse-engineering-notes.md — binary and algorithm analysis.
 - docs/native-correlatepearson-math.md — recovered CorrelatePearson formula and evidence.
@@ -58,6 +60,7 @@ See [prepared-feature-comparison.md](docs/prepared-feature-comparison.md) for th
 - docs/prepared-feature-comparison.md — prepared-feature comparison integration details.
 - docs/native-correlogram.md — recovered 23-band correlogram, CFFT magnitude handoff, and byte-quantization finalizer.
 - docs/native-loadsound.md — LoadSound source-format table, mono/stereo/5.1/7.1 conversion coefficients, integer/fractional resampling callbacks, activity-start scan, decoder IDs/defaults, and remaining codec-selection unknowns.
+- docs/native-content-comparison.md — native CompareFile three-feature layout, scalar Pearson edge cases, and weighted score.
 - docs/native-precise-callgraph.md — function-by-function Precise call graph, including the recovered CalculateFFTDeflection path.
 
 ## GPU validation
@@ -76,4 +79,4 @@ The GitHub Actions workflow at
 Python 3.10 and 3.12 for pushes and pull requests. The latest verified run
 completed with **176 passed** on both versions, including BuildBarks,
 LoadSound PCM/resampling/activity references, both Precise comparison
-branches, CalculateFFTDeflection, and CalculateSkeleton.
+branches, CalculateFFTDeflection, CalculateSkeleton, and the CompareFile three-feature score.
