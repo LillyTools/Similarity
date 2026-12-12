@@ -182,11 +182,37 @@ decoder property retrieval
     -> four-field UTF-16 Tags comparison
 ```
 
-**Important evidence boundary:** the lookup table's key schema and the
-producer-side assignments that choose the four comparison strings are not
-yet connected to the four offsets. Do not label `+0x08`, `+0x28`,
-`+0x48`, or `+0x68` as filename/title/album/artist based on the public
-field list alone. The four offsets remain neutral in the implementation.
+**Producer function `0x1408f9b90` resolves one of the four slots.** It
+allocates/initializes a 0x88-byte object and builds its four 0x20-byte
+wide-string fields:
+
+- Inner `+0x08`: derived from the source record's path string at source
+  `+0x08`. The function scans backwards for the final Windows backslash
+  (byte `0x5c`), then scans for the final dot (byte `0x2e`) only when it
+  lies within the basename. It stores the basename without the final
+  extension. For example, `C:\\Music\\Song.live.flac` becomes
+  `Song.live`.
+- Inner `+0x28`: copied unchanged from source record `+0x28`.
+- Inner `+0x48`: copied unchanged from source record `+0x48`.
+- Inner `+0x68`: copied unchanged from source record `+0x68`.
+
+The native helper's callers at `0x1408fe728` and `0x1408ff044` pass
+`[r14+0x08]` as the source record and store the returned shared object into
+the owning metadata record's `+0x10) field. The resulting shared object is
+what the Tags comparison function later reads. Therefore the first field is
+now proven to be a filename stem, while the remaining three retain neutral
+labels until their source-record fields are traced to a property assignment.
+
+The independent implementation now provides
+`native_windows_filename_stem()` and
+`TagTextFields.from_source_record()` in
+`src/similarity/tag_comparison.py`. It reproduces the observed final
+backslash/final-dot slicing and copies the other three source strings without
+renaming them.
+
+**Remaining evidence boundary:** the exact source-object assignments for
+`+0x28`, `+0x48`, and `+0x68` have not been found. Keep those three labels
+neutral; do not infer their identity from the public field list.
 
 ### Current confidence
 
@@ -197,11 +223,11 @@ field list alone. The four offsets remain neutral in the implementation.
 | Number of string destinations in the inspected caller | At least six 0x20-stride text destinations, plus further outputs |
 | CompareFile string-key lookup | Observed at `0x1409097b0` |
 | Copy of selected 0x38 metadata structure | Observed at `0x1408f9f00` |
-| Exact mapping of four comparison offsets | Not yet recovered |
+| Slot +0x08 | Filename stem without final extension | Producer function 0x1408f9b90 |
+| Slots +0x28/+0x48/+0x68 | Copy source fields at same offsets | Producer copy observed; semantic names unresolved |
 | Case-folding/normalization before those four strings are populated | Not established by this path |
 
-Next, locate the writes that construct the four-string collection consumed by
-`0x140906730`, and identify the key/value source records passed into the
-CompareFile lookup. A controlled scripting-API dump of the original app can
-help label the values, but a matching value alone is not proof of the native
-offset assignment without a producer-side dataflow trace.
+Next, trace the source-record writers for fields `+0x28`, `+0x48`, and
+`+0x68` to identify their property names. A controlled scripting-API dump
+can assist validation, but a value match alone is not proof without tracing
+the native source assignments.
