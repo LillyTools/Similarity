@@ -109,7 +109,7 @@ This is the population standard deviation of the samples in each bucket.
 - Each `CFFT::Forward` call applies the initialized window and executes the
   real-to-complex FFT.
 - `CFFT::Magnitude` produces 2,049 magnitudes. PreciseBuild appends the
-  range beginning at `magnitude+1), so the 2,048 non-DC values are retained.
+  range beginning at `magnitude+1`, so the 2,048 non-DC values are retained.
 - Once the magnitude stream has been accumulated, it calls `BuildBarks`.
 - After BuildBarks succeeds, it iterates twelve descriptors, each 24 bytes
   apart, and invokes per-slot helpers `0x140001d10`, `0x140001d40`, and
