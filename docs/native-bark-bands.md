@@ -82,7 +82,7 @@ The BuildBarks loop advances the output descriptor pointer by 0x18 bytes once pe
 
 `src/similarity/buildbarks_bands.py` contains the independently authored frequency-edge table, twelve half-open bin intervals, `buildbarks_band_statistics()` for the recovered mean/sample-standard-deviation stage, and `correlate_buildbarks_bands()` for the per-band centered/scaled dot-product calculation. `tests/test_buildbarks_bands.py` checks the exact edge values, bin boundaries, interval widths, coverage, and representative centered/scaled per-band calculations.
 
-This module intentionally contains no copied vendor source and does not pretend to recreate the upstream spectrum builder or the complete BuildBarks statistic pipeline.
+This module contains no copied vendor source. It now implements the BuildBarks temporal descriptor pipeline from already-created 2048-bin magnitude frames, but does not decode audio files or reproduce the vendor FFT/IPP routines bit-for-bit.
 
 ## 6. Recovered temporal descriptor construction (2026-12-12)
 
