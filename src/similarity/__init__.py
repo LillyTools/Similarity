@@ -9,6 +9,10 @@ from .audio_input_conversion import (
     convert_pcm_frames_to_mono_float32,
     downsample_integer_rate_ratio,
     resample_fractional_rate_ratio,
+    loadsound_activity_start_offset,
+    LOADSOUND_RISE_THRESHOLD_RATIO,
+    LOADSOUND_FALLBACK_LEVEL_RATIO,
+    LOADSOUND_MINIMUM_MEAN_ABSOLUTE_LEVEL,
 )
 from .fft_correlation import (
     adaptive_cross_correlation_sums,
@@ -83,6 +87,10 @@ __all__ = [
     "convert_pcm_frames_to_mono_float32",
     "downsample_integer_rate_ratio",
     "resample_fractional_rate_ratio",
+    "loadsound_activity_start_offset",
+    "LOADSOUND_RISE_THRESHOLD_RATIO",
+    "LOADSOUND_FALLBACK_LEVEL_RATIO",
+    "LOADSOUND_MINIMUM_MEAN_ABSOLUTE_LEVEL",
     "fft_cross_correlation_sums",
     "fft_cross_correlation_sums_full",
     "fft_cross_correlation_sums_tiled",
