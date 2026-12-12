@@ -596,7 +596,48 @@ The 2048-point path is now integrated with the 23-band pipeline through
 exposed through `precise_build_magnitude_frames()`; its full twelve-descriptor
 BuildBarks-to-slot path remains to be connected.
 
-The exact native window coefficient equation, decoder output format,
-sample-rate conversion, channel handling, and amplitude preprocessing remain
-open. The loader's 22050-valued argument is consistent with the 11025 Hz
+The decoder output format, sample-rate conversion, channel handling, and
+amplitude preprocessing remain open. The native window coefficient equation
+has now been recovered as the symmetric Hann window, though exact coefficient
+rounding and FFT backend parity are not guaranteed by the independent reference. The loader's 22050-valued argument is consistent with the 11025 Hz
 Nyquist edge table, but that alone does not establish its precise contract.
+
+
+## 5G. Native CFFT window function and decoded-sample reference path (2026-12-12)
+
+Further disassembly of CFFT::Init and its dispatched IPPCODE window producer
+resolved the window equation.
+
+- CFFT::Init sets theta=2*pi/(N-1) and 2*theta, obtains their cosine values,
+  and passes scaled coefficients into IPPCODE helper 0x140a33940.
+- The helper uses a paired Chebyshev recurrence to generate
+  0.5 - 0.5*cos(k*theta), writes the coefficients symmetrically from both
+  ends, and handles N=3 by explicitly setting both endpoints to zero while
+  leaving the initialized center value at 1.
+- Therefore the native CFFT window is the symmetric Hann window:
+  w[n]=0.5*(1-cos(2*pi*n/(N-1))).
+- CFFT::Forward multiplies the incoming float samples by these float window
+  coefficients before the real-to-complex forward FFT.
+
+The repository now implements this reference in
+`src/similarity/fft_magnitude.py`:
+
+- `native_symmetric_hann_window(N)`
+- `apply_native_cfft_window(frames)`
+- `frame_audio_for_cfft(samples, fft_length, hop_length)`
+- `cfft_magnitude_frames_from_samples(...)`
+- 2048/1024 convenience: `correlogram_magnitude_frames_from_samples()`
+- 4096/2048 convenience: `precise_build_magnitude_frames_from_samples()`
+
+The 23-band path can now start from an already-decoded mono float sample stream
+through `prepare_correlogram_feature_vector_from_samples()` and
+`compare_correlogram_sample_streams()`. This reference uses NumPy rfft.
+It does not implement audio file decoding, channel downmix, resampling, level
+normalization, or silence policy. It is not bit-identical to the vendor FFT:
+the native window coefficients are generated through a double-precision
+paired recurrence before float conversion, while the reference evaluates the
+cosine equation directly; the FFT backends may also differ numerically.
+
+For the 4096-point path, the Hann framing and magnitude stream are now
+available, but the full BuildBarks output-array construction and exact
+descriptor-slot mapping are not yet integrated.
