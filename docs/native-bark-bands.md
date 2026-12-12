@@ -170,3 +170,12 @@ The ring-buffer arithmetic is performed in float32 and follows the native
 subtract-then-add order. The per-band sums/dot products and FFT backend may
 still differ at floating-point rounding level from the original CPU/IPP
 implementation.
+
+
+## 7. Automated tests
+
+The full Python test suite currently passes on Python 3.10 and 3.12 through
+GitHub Actions. The BuildBarks-specific suite includes direct-window reference
+checks for the rolling ring, byte finalization, sample-stream preparation,
+and identical decoded-sample comparison. See
+[the successful workflow run](https://github.com/LillyTools/Similarity/actions/runs/48949525710).
