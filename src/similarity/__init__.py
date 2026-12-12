@@ -222,4 +222,7 @@ __all__ = [
     "CONTENT_DEFLECTION_WEIGHT",
     "native_scalar_pearson",
     "compare_content_features",
+    "native_uint16_sequence_similarity",
 ]
+
+from .sequence_similarity import native_uint16_sequence_similarity
