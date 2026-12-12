@@ -120,3 +120,88 @@ def correlate_adjacent_spectrum_frames(spectrum_frames: np.ndarray) -> np.ndarra
                 left[frame_index], right[frame_index]
             )
     return result
+
+
+
+CORRELOGRAM_FEATURE_NORMALIZATION_EPSILON = np.float32(1e-6)
+CORRELOGRAM_FEATURE_BYTE_SCALE = np.float32(256.0)
+CORRELOGRAM_FEATURE_BYTE_MAX = np.float32(255.0)
+
+
+def finalize_correlogram_feature_rows(raw_feature_rows: np.ndarray) -> np.ndarray:
+    """Recreate the observed 0x140905cc0 row-normalize and byte-quantize stage.
+
+    The input is the raw (23, time_count) band-major Pearson matrix returned by
+    correlate_adjacent_spectrum_frames(). For each of the 23 rows, the native
+    path computes min/max. When max-min exceeds 1e-6 it replaces each value by
+    (value-min) * (1/(max-min)); otherwise that row is left unchanged.
+
+    The complete flat vector is then multiplied by 256, upper-saturated at 255,
+    rounded/conversion-processed by native CVTPS2DQ according to MXCSR, and
+    packed with unsigned-byte saturation. This function models the common
+    round-to-nearest-even MXCSR mode with np.rint.
+
+    Returns a uint8 matrix with the same (23, time_count) shape. It is not the
+    final floating-point comparison vector: the native comparison preparation
+    widens these unsigned bytes back to float32 values.
+    """
+    raw = np.asarray(raw_feature_rows, dtype=np.float32)
+    if raw.ndim != 2 or raw.shape[0] != len(CORRELOGRAM_BANDS):
+        raise ValueError("raw_feature_rows must have shape (23, time_count)")
+    if raw.shape[1] == 0:
+        raise ValueError("raw_feature_rows must contain at least one value per band")
+    if not np.isfinite(raw).all():
+        raise ValueError("raw_feature_rows must contain only finite values")
+
+    normalized = np.ascontiguousarray(raw).copy()
+    epsilon = CORRELOGRAM_FEATURE_NORMALIZATION_EPSILON
+
+    for band_index in range(len(CORRELOGRAM_BANDS)):
+        row = normalized[band_index]
+        minimum = np.float32(np.min(row))
+        maximum = np.float32(np.max(row))
+        spread = np.float32(maximum - minimum)
+        if spread > epsilon:
+            reciprocal_spread = np.float32(np.float32(1.0) / spread)
+            np.subtract(row, minimum, out=row)
+            np.multiply(row, reciprocal_spread, out=row)
+
+    scaled = np.multiply(normalized, CORRELOGRAM_FEATURE_BYTE_SCALE, dtype=np.float32)
+    np.minimum(scaled, CORRELOGRAM_FEATURE_BYTE_MAX, out=scaled)
+    np.maximum(scaled, np.float32(0.0), out=scaled)
+    rounded = np.rint(scaled)
+    return rounded.astype(np.uint8)
+
+
+def prepare_correlogram_feature_vector(spectrum_frames: np.ndarray) -> np.ndarray:
+    """Produce the float32 +0x28 comparison vector from prepared spectrum frames.
+
+    This joins the recovered adjacent-frame Pearson stage, the native
+    per-segment min/max normalization, and the native uint8 quantization plus
+    byte-to-float widening performed before CalculatePrecise comparison.
+
+    Input frames must already be the cached 1024-bin spectrum frames. PCM
+    decoding, cache entry generation, and the preceding spectrum transform
+    remain outside this function.
+    """
+    raw_rows = correlate_adjacent_spectrum_frames(spectrum_frames)
+    quantized = finalize_correlogram_feature_rows(raw_rows)
+    return quantized.reshape(-1).astype(np.float32)
+
+
+def compare_correlogram_spectrum_frames(
+    first_frames: np.ndarray,
+    second_frames: np.ndarray,
+):
+    """Compare two sets of prepared 1024-bin spectrum frames through +0x28.
+
+    Each side is converted into the native-style 23-row quantized feature
+    vector, then passed to compare_prepared_23_part_features(). The returned
+    result is the recovered 23-part Pearson aggregation. This still begins
+    after the unknown PCM/cache/spectrum-frame producer.
+    """
+    from .precise_prepared_comparison import compare_prepared_23_part_features
+
+    first = prepare_correlogram_feature_vector(first_frames)
+    second = prepare_correlogram_feature_vector(second_frames)
+    return compare_prepared_23_part_features(first, second)
