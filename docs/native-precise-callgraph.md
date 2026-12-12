@@ -158,7 +158,7 @@ These are two alternate data-layout paths inside the same `CAudioComparer::Calcu
 5. The helper divides each input vector length into 23 partitions. Its loop counter is initialized to `0x17` (23) and it calls `Similarity::CorrelatePearson` at `0x1408fa480` once per partition.
 6. After the helper returns, `CalculatePrecise` calls `0x140001fe0` with count 23 to reduce a returned 23-element float vector into one scalar.
 
-Do not call the 23 partitions Bark bands or temporal frames yet. Their semantic dimension remains unknown.
+The producer side is now traced: the +0x28 vector is created by CalculateCorrelogram as 23 frequency-band-major time series. The 23 partitions consumed here correspond to those same 23 band tracks, not to the twelve BuildBarks bands. CalculateCorrelogram's 23 intervals and their adjacent-frame Pearson calculation are documented in [native-correlogram.md](native-correlogram.md).
 
 ### 6.2 23-part path: recovered score combination
 
