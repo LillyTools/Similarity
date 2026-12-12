@@ -256,6 +256,7 @@ __all__ = [
     "TagComparison",
     "TAG_FIELD_WEIGHTS",
     "compare_tag_text_fields",
+    "native_windows_filename_stem",
 ]
 
 from .sequence_similarity import native_uint16_sequence_similarity, utf16le_code_units
