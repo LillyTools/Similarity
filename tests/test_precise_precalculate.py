@@ -146,8 +146,8 @@ def test_buildbarks_pipeline_has_explicit_precalculate_adapter():
     from similarity.precise_prepared_comparison import compare_prepared_12_slot_features
 
     rng = np.random.default_rng(9914)
-    first_frames = rng.random((307, 2048), dtype=np.float32)
-    second_frames = rng.random((302, 2048), dtype=np.float32)
+    first_frames = rng.random((312, 2048), dtype=np.float32)
+    second_frames = rng.random((307, 2048), dtype=np.float32)
 
     first_prepared = prepare_buildbarks_precalculated_slots(first_frames)
     second_prepared = prepare_buildbarks_precalculated_slots(second_frames)
