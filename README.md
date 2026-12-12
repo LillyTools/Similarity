@@ -14,7 +14,7 @@ This repository is not the original application's source code, is not affiliated
 - Pairwise comparison wrappers that connect the recovered candidate-generation math to the 23-part and 12-slot aggregators for already-prepared feature data.
 - Binary analysis notes separating observed facts, public documentation, inferences, and unresolved details.
 
-Important scope boundary: the per-offset Pearson equation and the 23-part / 12-slot aggregations have independent implementations. An adaptive direct/full/tiled CPU cross-product planner is also available. Reference CPU pipelines now process already-decoded one-dimensional float sample streams through the recovered symmetric Hann window and NumPy FFTs: the +0x28 path builds 23 bandwise adjacent-frame correlation sequences, normalizes and byte-quantizes them, and computes the 23-part comparison; the +0x20 path builds 12 lag-four, four-frame-summed BuildBarks descriptor sequences, normalizes and byte-quantizes them, and computes the bidirectional 12-slot comparison. These are independent mathematical references, not bit-identical copies of the vendor decoder, FFT, or IPP routines. The LoadSound path feeding PreciseBuild is now understood to use a 22050-sample/s stream with four-byte float elements; the exact decoder, resampling filter, channel conversion, amplitude scaling, and activity-trim policy remain under investigation, as do low-bit numerical parity, the separate CalculateFFTDeflection path, and end-to-end parity against the original app. Similarity's Content and Precise methods are distinct.
+Important scope boundary: the per-offset Pearson equation and the 23-part / 12-slot aggregations have independent implementations. An adaptive direct/full/tiled CPU cross-product planner is also available. Reference CPU pipelines now process already-decoded one-dimensional float sample streams through the recovered symmetric Hann window and NumPy FFTs: the +0x28 path builds 23 bandwise adjacent-frame correlation sequences, normalizes and byte-quantizes them, and computes the 23-part comparison; the +0x20 path builds 12 lag-four, four-frame-summed BuildBarks descriptor sequences, normalizes and byte-quantizes them, and computes the bidirectional 12-slot comparison. These are independent mathematical references, not bit-identical copies of the vendor decoder, FFT, or IPP routines. The LoadSound path feeding PreciseBuild is now understood to convert signed int8, signed int16, or float32 source samples with 1/2/6/8 channels into float32 mono at 22050 samples/s. Mono/stereo/5.1/7.1 mixing coefficients and integer/fractional resampling callback structures have been recovered. The remaining input-side gaps are codec-specific decoder selection, fractional-resampler edge/flush behavior, and the activity-trim policy; low-bit numerical parity, CalculateFFTDeflection, and end-to-end parity against the original app also remain open. Similarity's Content and Precise methods are distinct.
 
 ## Install
 
@@ -31,6 +31,7 @@ See [prepared-feature-comparison.md](docs/prepared-feature-comparison.md) for th
 ## Main modules
 
 - src/similarity/audio_correlation.py — direct CPU Pearson correlation baseline.
+- src/similarity/audio_input_conversion.py — recovered LoadSound source PCM conversion, mono downmix coefficients, and exact-integer-ratio resampling reference.
 - src/similarity/native_pearson.py — recovered Pearson formula plus correlate_pearson_candidates_auto().
 - src/similarity/fft_correlation.py — 512-point block FFT, full DFT, tiled overlap-save DFT and target-5-inspired route planner.
 - src/similarity/opencl_audio.py — direct-parallel OpenCL baseline.
@@ -52,7 +53,7 @@ See [prepared-feature-comparison.md](docs/prepared-feature-comparison.md) for th
 - docs/native-bark-bands.md — BuildBarks frequency edges, bin ranges, and per-band calculation.
 - docs/prepared-feature-comparison.md — prepared-feature comparison integration details.
 - docs/native-correlogram.md — recovered 23-band correlogram, CFFT magnitude handoff, and byte-quantization finalizer.
-- docs/native-loadsound.md — LoadSound target-rate inference, float sample representation, conversion-context ratio, and remaining decoder/trim unknowns.
+- docs/native-loadsound.md — LoadSound source-format table, mono/stereo/5.1/7.1 conversion coefficients, integer and fractional resampling callbacks, decoder subsystem, and remaining trim/selection unknowns.
 
 ## GPU validation
 
