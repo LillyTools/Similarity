@@ -14,7 +14,7 @@ This repository is not the original application's source code, is not affiliated
 - Pairwise comparison wrappers that connect the recovered candidate-generation math to the 23-part and 12-slot aggregators for already-prepared feature data.
 - Binary analysis notes separating observed facts, public documentation, inferences, and unresolved details.
 
-Important scope boundary: the per-offset Pearson equation and the 23-part / 12-slot aggregations have independent implementations. An adaptive direct/full/tiled CPU cross-product planner is also available. Reference CPU pipelines now process already-decoded one-dimensional float sample streams through the recovered symmetric Hann window and NumPy FFTs: the +0x28 path builds 23 bandwise adjacent-frame correlation sequences, normalizes and byte-quantizes them, and computes the 23-part comparison; the +0x20 path builds 12 lag-four, four-frame-summed BuildBarks descriptor sequences, normalizes and byte-quantizes them, and computes the bidirectional 12-slot comparison. These are independent mathematical references, not bit-identical copies of the vendor decoder, FFT, or IPP routines. The LoadSound path feeding PreciseBuild is now understood to convert signed int8, signed int16, or float32 source samples with 1/2/6/8 channels into float32 mono at 22050 samples/s. Mono/stereo/5.1/7.1 mixing coefficients and integer/fractional resampling callback structures have been recovered. The remaining input-side gaps are codec-specific decoder selection and exact EOF/chunk-boundary parity; low-bit numerical parity, CalculateFFTDeflection, and end-to-end parity against the original app also remain open. Similarity's Content and Precise methods are distinct.
+Important scope boundary: the per-offset Pearson equation and the 23-part / 12-slot aggregations have independent implementations. An adaptive direct/full/tiled CPU cross-product planner is also available. Reference CPU pipelines now process already-decoded one-dimensional float sample streams through the recovered symmetric Hann window and NumPy FFTs: the +0x28 path builds 23 bandwise adjacent-frame correlation sequences, normalizes and byte-quantizes them, and computes the 23-part comparison; the +0x20 path builds 12 lag-four, four-frame-summed BuildBarks descriptor sequences, normalizes and byte-quantizes them, and computes the bidirectional 12-slot comparison. These are independent mathematical references, not bit-identical copies of the vendor decoder, FFT, or IPP routines. The LoadSound path feeding PreciseBuild is now understood to convert signed int8, signed int16, or float32 source samples with 1/2/6/8 channels into float32 mono at 22050 samples/s. Mono/stereo/5.1/7.1 mixing coefficients and integer/fractional resampling callback structures have been recovered. The remaining input-side gaps are codec-specific decoder selection and exact EOF/chunk-boundary parity; low-bit numerical parity and end-to-end parity against the original app also remain open. The separate CalculateFFTDeflection builder is now independently implemented with 11 temporal spectra and 10 adjacent-segment Pearson values. Similarity's Content and Precise methods are distinct.
 
 ## Install
 
@@ -32,6 +32,7 @@ See [prepared-feature-comparison.md](docs/prepared-feature-comparison.md) for th
 
 - src/similarity/audio_correlation.py — direct CPU Pearson correlation baseline.
 - src/similarity/audio_input_conversion.py — recovered LoadSound PCM conversion, mono downmix coefficients, exact/fractional resampling references, activity-start selection, and default decoder registry metadata.
+- src/similarity/fft_deflection.py — recovered 4096/4096 CFFT temporal spectrum buckets, frequency-bin weighting, and ten adjacent-segment Pearson values.
 - src/similarity/native_pearson.py — recovered Pearson formula plus correlate_pearson_candidates_auto().
 - src/similarity/fft_correlation.py — 512-point block FFT, full DFT, tiled overlap-save DFT and target-5-inspired route planner.
 - src/similarity/opencl_audio.py — direct-parallel OpenCL baseline.
@@ -43,6 +44,7 @@ See [prepared-feature-comparison.md](docs/prepared-feature-comparison.md) for th
 - src/similarity/fft_magnitude.py — recovered symmetric Hann window, 50%-overlap CFFT framing, NumPy real-FFT reference, CFFT magnitude reference, and positive-frequency bin extraction for 2048/4096-point transforms.
 - src/similarity/correlogram_bands.py — recovered 23-band adjacent-frame Pearson correlation, min/max normalization, byte quantization, and +0x28 comparison preparation from decoded samples or complex 2048-point FFT outputs.
 - src/similarity/buildbarks_bands.py — recovered BuildBarks frequency edges, five-slot rolling four-frame spectral sums, twelve lag-four per-band Pearson time series, PreciseBuild byte finalization, and +0x20 comparison adapters.
+- tests/test_fft_deflection.py — CalculateFFTDeflection's temporal segment, weighted spectrum, threshold, and sample-stream regression tests.
 - src/similarity/kernels/fft_correlation.cl — independent OpenCL C kernels.
 - docs/reverse-engineering-notes.md — binary and algorithm analysis.
 - docs/native-correlatepearson-math.md — recovered CorrelatePearson formula and evidence.
@@ -54,6 +56,7 @@ See [prepared-feature-comparison.md](docs/prepared-feature-comparison.md) for th
 - docs/prepared-feature-comparison.md — prepared-feature comparison integration details.
 - docs/native-correlogram.md — recovered 23-band correlogram, CFFT magnitude handoff, and byte-quantization finalizer.
 - docs/native-loadsound.md — LoadSound source-format table, mono/stereo/5.1/7.1 conversion coefficients, integer/fractional resampling callbacks, activity-start scan, decoder IDs/defaults, and remaining codec-selection unknowns.
+- docs/native-precise-callgraph.md — function-by-function Precise call graph, including the recovered CalculateFFTDeflection path.
 
 ## GPU validation
 
