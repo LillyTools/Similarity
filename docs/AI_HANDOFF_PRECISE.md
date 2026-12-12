@@ -1170,3 +1170,37 @@ successfully: Python 3.10 **203 passed**, Python 3.12 **203 passed**. This
 verifies the independent reference and the BuildBarks-to-PrecisePrecalculate
 integration, not bit-identical SIMD/IPP results or original-application
 end-to-end parity.
+
+
+## 5S. Tags method — UTF-16 substring similarity (2026-12-12)
+
+The Tags option is a separate CompareFile path from the float32 Content
+three-feature metric.
+
+- In `CAudioComparer::CompareFile`, flag bit `0x1` calls
+  `0x140906730` for Tags; flag bit `0x2` calls `0x1409073d0` for the
+  separate Content spectrum/Skeleton/Deflection score.
+- The Tags helper reads four MSVC-style wide-string objects at metadata
+  offsets `+0x08`, `+0x28`, `+0x48`, and `+0x68`. Length/capacity are
+  the inner +0x10/+0x18 fields; storage is inline for short strings and
+  heap-backed at capacity >=8.
+- Helper `0x1408f9940` calculates symmetric exact contiguous-substring
+  overlap on UTF-16 code units. Each source occurrence is counted once if
+  the exact substring exists anywhere in the other string. All substring
+  occurrences from both strings form the denominator.
+- Wrapper `0x140906730` compares +0x28 and +0x68 fields both same-slot and
+  crossed. It selects crossed matching only when both crossed comparisons
+  improve. Missing-field fallbacks compare +0x08 against the present
+  counterpart. +0x08/+0x08 and +0x48/+0x48 are additional components.
+- Active weights are 0.15 (+0x08), 0.30 (+0x28), 0.15 (+0x48), and 0.40
+  (+0x68). A component weight is included when its score is nonzero or both
+  corresponding strings are present. The active weighted average is clamped
+  to [0,1].
+
+The independent implementation is
+`src/similarity/sequence_similarity.py` and
+`src/similarity/tag_comparison.py`. The four field names are deliberately
+kept neutral: the producer-side mapping from these offsets to display tag
+names has not yet been recovered.
+
+The exact algorithm notes are in [native-tag-comparison.md](native-tag-comparison.md).
