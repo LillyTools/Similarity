@@ -290,7 +290,7 @@ Read native-precise-callgraph.md, native-precise-aggregation.md, native-correlat
 
 Confirmed findings:
 
-- CalculateSkeleton computes bucketed population standard deviation, capped at 661,500 input floats, with at least 100 output elements.
+- CalculateSkeleton returns exactly 100 fixed-width bucket values, capped at 661,500 input floats. Its recovered formula divides the sum and sum of squares by 2*n before the variance-like subtraction; it is not textbook population standard deviation.
 - BuildBarks has twelve frequency-band upper edges: 200, 400, 630, 920, 1270, 1720, 2320, 3150, 4400, 6400, 9500, and 11025 Hz. The twelve Precise descriptors map one-to-one to these bands in ascending order.
 - PreciseBuild calls CFFT::Init/Forward with N=4096, advances input by 2048 floats, obtains 2049 magnitudes, drops DC, and then processes twelve descriptors.
 - CorrelatePearson calculates N-M+1 Pearson candidates, replaces non-finite results with zero, and clamps to [-1,1].
@@ -355,7 +355,7 @@ These are the most important unanswered Precise questions:
 3. **`PreciseBuild`:** how does decoded audio become the final per-file feature data?
 4. **`BuildBarks`:** its twelve bands and temporal aggregation are reconstructed; validate float-level parity against the original program.
 5. **`CalculateFFTDeflection`:** the mathematical producer is recovered and independently implemented; verify its two output vectors and low-bit values against controlled original-app runs.
-6. **`CalculateSkeleton`:** what the skeleton stores and how it is built.
+6. **`CalculateSkeleton`:** its 100-value builder and nonstandard moment formula are now recovered; determine the intended acoustic interpretation and identify its consumer.
 7. **`CalculateCorrelogram`:** how the block correlation structure is formed and parameterized.
 8. **`CalculatePrecise`:** how the two GPU reduction outputs, both matching directions, and any feature/block weights become one file-pair score.
 9. **`blocks`, `dataLen`, `filterLen`, `useDatas`, `useFilter`:** actual host-side meaning and array layouts.
@@ -991,3 +991,34 @@ successfully for the implementation commit: Python 3.10 **169 passed** and
 Python 3.12 **169 passed**. This verifies the mathematical reference and its
 regression tests, not native FFT bit parity or original-app final-score parity.
 
+
+
+## 5Q. CalculateSkeleton fixed-bucket waveform descriptor (2026-12-12)
+
+The native function `CAudioComparer::CalculateSkeleton`
+(`0x1408fe310–0x1408fe5fb`) is now independently implemented.
+
+- It requires at least 4096 float samples and processes at most 661500.
+- It produces exactly 100 output values, using a fixed bucket width of
+  `661500 / 100 = 6615` samples.
+- Each bucket accumulates `S=sum(x)` and `Q=sum(x*x)` sequentially in
+  float32.
+- The native code computes `scale=1/(2*n)`, then
+  `sqrt(max(0, Q*scale - (S*scale)^2))`.
+- This differs from population standard deviation, which would use
+  `1/n`. The extra factor two is directly visible in the scalar divide.
+- A partial final bucket is calculated with its actual sample count.
+  When using a fresh output descriptor, slots beyond the processed input
+  remain zero from the vector extension path.
+- For the LoadSound A input at 22050 samples/s, the 661500 cap is 30 seconds.
+
+The implementation is `calculate_skeleton_features()` in
+`src/similarity/skeleton_features.py`, returning a `SkeletonFeatures`
+object with the 100-value vector and input/bucket diagnostics.
+Tests in `tests/test_skeleton_features.py` cover the minimum input, partial
+bucket, fixed bucket boundaries, the factor-two formula, maximum input cap,
+and invalid data.
+
+**Unknown:** the method name is visible, and the numeric descriptor formula
+is now known, but the precise acoustic interpretation and downstream consumer
+of these 100 values are not yet established.
