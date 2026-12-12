@@ -85,8 +85,8 @@ The OpenCL kernel is independently authored and uses a conventional radix-2 deci
 The GitHub Actions workflow at
 `.github/workflows/python-tests.yml` runs the complete pytest suite on
 Python 3.10 and 3.12 for pushes and pull requests. The latest verified run
-https://github.com/LillyTools/Similarity/actions/runs/48957296499
-completed with **226 passed** on both versions. Coverage includes LoadSound
+https://github.com/LillyTools/Similarity/actions/runs/48960642875
+completed with **230 passed** on both versions. Coverage includes LoadSound
 PCM conversion/resampling/activity selection, the joined Content and Precise
 PCM pipelines, BuildBarks/PrecisePrecalculate, both Precise comparison
 branches, Tags matching, CalculateFFTDeflection, CalculateSkeleton, and the
