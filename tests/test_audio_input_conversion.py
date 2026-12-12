@@ -137,7 +137,7 @@ def test_pcm_shape_and_numeric_type_are_validated():
         convert_pcm_frames_to_mono_float32(
             np.zeros(4, dtype=np.float32), sample_format_code=1, channel_layout_code=1
         )
-    with pytest.raises(ValueError):
+    with pytest.raises(TypeError):
         convert_pcm_frames_to_mono_float32(
             np.array([128], dtype=np.int16), sample_format_code=1, channel_layout_code=1
         )
