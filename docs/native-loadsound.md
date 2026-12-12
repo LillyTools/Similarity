@@ -402,7 +402,7 @@ For the recovered PreciseBuild input path:
 | Supported source channels | 1, 2, 6, 8 | High; table rows and callback input strides |
 | Channel mix | mono pass-through, stereo mean, 5.1/7.1 weighted mono | High; visible coefficients and channel positions |
 | Rate conversion | integer block average or fractional-phase weighted interpolation | High for callback sequence; EOF tail handling medium confidence |
-| Decoder backend selected per file | unknown | Backend names observed; selection not recovered |
+| Decoder backend selected per file | companion process returns selected decoder ID | Client-side protocol observed; worker selection rules unavailable |
 | Activity trim/selection | strongest qualifying half-second rise, with fallback | High for thresholds, rolling windows, stop distance, and offsets |
 | Bit-level parity | unknown | Decoder, arithmetic dispatch, and vendor implementation not fully reproduced |
 
@@ -411,18 +411,17 @@ claim to decode MP3/FLAC/WAV files or reproduce each codec's decoder behavior.
 
 ## 8. Next investigations
 
-1. Trace the decoder info object that supplies the source format/rate fields
-   and establish the backend-specific values written into it.
-2. Identify the selected decoder callback and determine whether all backend
-   labels correspond to built-in decoders or external components.
-3. Verify fractional-resampler EOF tail handling and chunk-boundary behavior
+1. Inspect the companion executable (application basename plus `_log.exe`)
+   to recover extension matching, backend priority, failed-open fallback,
+   and codec module loading; that executable has not been supplied.
+2. Verify fractional-resampler EOF tail handling and chunk-boundary behavior
    against the original application.
-4. Compare the recovered activity-start offset against controlled test files
+3. Compare the recovered activity-start offset against controlled test files
    and determine whether the signed-value fallback is intentional.
-5. Compare decoded float sample arrays against the original application's
+4. Compare decoded float sample arrays against the original application's
    scripting API or another legitimate reference-oracle route before
    claiming end-to-end parity.
-6. Continue the separate `CalculateFFTDeflection` path.
+5. Continue the separate `CalculateFFTDeflection` path.
 
 ## Evidence boundaries
 
