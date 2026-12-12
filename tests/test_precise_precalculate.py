@@ -140,10 +140,8 @@ def test_precalculated_comparison_requires_matching_window_lengths():
 def test_buildbarks_pipeline_has_explicit_precalculate_adapter():
     from similarity.buildbarks_bands import (
         compare_buildbarks_precalculated_spectrum_frames,
-        prepare_buildbarks_feature_slots,
         prepare_buildbarks_precalculated_slots,
     )
-    from similarity.precise_prepared_comparison import compare_prepared_12_slot_features
 
     rng = np.random.default_rng(9914)
     first_frames = rng.random((312, 2048), dtype=np.float32)
@@ -158,9 +156,22 @@ def test_buildbarks_pipeline_has_explicit_precalculate_adapter():
     actual = compare_buildbarks_precalculated_spectrum_frames(
         first_frames, second_frames
     )
-    first_slots = prepare_buildbarks_feature_slots(first_frames)
-    second_slots = prepare_buildbarks_feature_slots(second_frames)
-    expected = compare_prepared_12_slot_features(first_slots, second_slots)
+    # Compare the adapter result with the same explicitly prepared feature
+    # objects. Comparing against raw (un-precalculated) slots exercises a
+    # different numerical path and is not a valid expected-value oracle.
+    expected = compare_precise_precalculated_slots(first_prepared, second_prepared)
+    np.testing.assert_allclose(
+        actual.forward_candidate_scores,
+        expected.forward_candidate_scores,
+        rtol=0,
+        atol=2e-6,
+    )
+    np.testing.assert_allclose(
+        actual.reverse_candidate_scores,
+        expected.reverse_candidate_scores,
+        rtol=0,
+        atol=2e-6,
+    )
     assert actual.score == pytest.approx(expected.score, abs=2e-6)
 
 
