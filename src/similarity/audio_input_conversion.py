@@ -327,3 +327,117 @@ def resample_fractional_rate_ratio(
         complete_count = 0
 
     return np.asarray(output, dtype=np.float32)
+
+
+
+LOADSOUND_RISE_THRESHOLD_RATIO = np.float32(0.3330000042915344)
+LOADSOUND_FALLBACK_LEVEL_RATIO = np.float32(0.10000000149011612)
+LOADSOUND_MINIMUM_MEAN_ABSOLUTE_LEVEL = np.float32(1e-6)
+
+
+def loadsound_activity_start_offset(
+    mono_samples: np.ndarray,
+    *,
+    target_sample_rate: int,
+) -> int:
+    """Return the sample offset selected by the native LoadSound activity scan.
+
+    The native routine uses a half-second window (target_sample_rate // 2).
+    It compares the absolute-mean level of the recent half-second window with
+    the preceding half-second window, keeping the greatest positive rise that
+    exceeds 0.333 * the stream's global mean absolute level.
+
+    For the first half-second, the preceding window is a growing prefix that
+    starts at zero. Once a candidate is selected, the scan stops when the
+    current candidate index is more than one second beyond the best index.
+    The returned offset is the start of the selected recent window.
+
+    If no rise candidate is selected, the native fallback scans the original
+    float stream (not its absolute value) for the first sample strictly greater
+    than 0.1 * global_mean_absolute_level. If the global mean absolute level
+    is below 1e-6, or no positive sample reaches that fallback threshold, zero
+    is returned.
+
+    The result is an offset only; the caller can apply it with samples[offset:].
+    Float32 rolling arithmetic follows the native scalar update order. The
+    initial global mean uses a NumPy reduction and may differ in low bits from
+    the native CPU-dispatched reduction.
+    """
+    if isinstance(target_sample_rate, bool) or not isinstance(
+        target_sample_rate, (int, np.integer)
+    ):
+        raise TypeError("target_sample_rate must be an integer")
+    target_rate = int(target_sample_rate)
+    if target_rate <= 0 or target_rate % 2:
+        raise ValueError("target_sample_rate must be a positive even integer")
+
+    samples = np.asarray(mono_samples, dtype=np.float32)
+    if samples.ndim != 1:
+        raise ValueError("mono_samples must be a one-dimensional vector")
+    if not np.isfinite(samples).all():
+        raise ValueError("mono_samples must contain only finite values")
+    if samples.size == 0:
+        return 0
+
+    absolute = np.abs(samples).astype(np.float32, copy=False)
+    total_absolute = np.sum(absolute, dtype=np.float32)
+    global_mean_absolute = np.float32(total_absolute / np.float32(samples.size))
+    if global_mean_absolute < LOADSOUND_MINIMUM_MEAN_ABSOLUTE_LEVEL:
+        return 0
+
+    window = target_rate // 2
+    reciprocal_window = np.float32(1.0 / window)
+    rise_threshold = np.float32(
+        global_mean_absolute * LOADSOUND_RISE_THRESHOLD_RATIO
+    )
+
+    best_rise = np.float32(0.0)
+    best_end_index = 0
+    recent_sum = np.sum(absolute[:window], dtype=np.float32) if samples.size >= window else np.float32(0.0)
+    preceding_sum = np.float32(0.0)
+
+    # Native candidate index starts at one full half-second and advances until
+    # the last complete recent window has been considered.
+    for prefix_length in range(max(samples.size - window, 0)):
+        candidate_end = window + prefix_length
+        rise = np.float32(
+            np.float32(recent_sum - preceding_sum) * reciprocal_window
+        )
+
+        if rise > rise_threshold and rise > best_rise:
+            best_rise = rise
+            best_end_index = candidate_end
+
+        if (
+            best_end_index != 0
+            and candidate_end - best_end_index > 2 * window
+        ):
+            break
+
+        # The preceding sum is initially a growing prefix. After two windows
+        # have elapsed it becomes a rolling full window.
+        if candidate_end >= 2 * window:
+            preceding_sum = np.float32(
+                preceding_sum - absolute[prefix_length - window]
+            )
+        preceding_sum = np.float32(
+            preceding_sum + absolute[prefix_length]
+        )
+
+        # Slide the recent window by one sample: remove its first value and
+        # include the sample at its new right edge.
+        recent_sum = np.float32(recent_sum - absolute[prefix_length])
+        recent_sum = np.float32(
+            recent_sum + absolute[prefix_length + window]
+        )
+
+    if best_end_index != 0:
+        return best_end_index - window
+
+    fallback_threshold = np.float32(
+        global_mean_absolute * LOADSOUND_FALLBACK_LEVEL_RATIO
+    )
+    for index, sample in enumerate(samples):
+        if sample > fallback_threshold:
+            return index
+    return 0
