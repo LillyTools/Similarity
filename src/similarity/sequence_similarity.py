@@ -92,3 +92,11 @@ def native_uint16_sequence_similarity(
     if denominator <= 0:
         return np.float32(0.0)
     return np.float32(numerator / denominator)
+
+
+def utf16le_code_units(value: str) -> np.ndarray:
+    """Encode text as the uint16 UTF-16LE code units used by native strings."""
+    if not isinstance(value, str):
+        raise TypeError("value must be str")
+    encoded = value.encode("utf-16-le", errors="surrogatepass")
+    return np.frombuffer(encoded, dtype="<u2").astype(np.uint16, copy=True)
