@@ -30,7 +30,7 @@ Confidence labels:
 | `Similarity::PreciseBuild` | `0x1408f1810–0x1408f1c82` | 1,138 B | Minimum input 4,096 float elements; calls BuildBarks; post-processes 12 descriptors. |
 | `Similarity::BuildBarks` | `0x1408f2740–0x1408f2cfa` | 1,466 B | Minimum input 16,384 float elements; four 2,048-element processing slices and 12 output iterations are visible. |
 | `CAudioComparer::CalculateFFTDeflection` | `0x1408fd980–0x1408fe305` | 2,437 B | 4096/4096 CFFT frames; 11 temporal spectra, global weighted spectrum, and 10 adjacent Pearson values. |
-| `CAudioComparer::CalculateSkeleton` | `0x1408fe310–0x1408fe5fb` | 747 B | Builds a per-bucket standard-deviation sequence. |
+| `CAudioComparer::CalculateSkeleton` | `0x1408fe310–0x1408fe5fb` | 747 B | Produces 100 fixed-width waveform moment values using the native 1/(2n) scaling formula. |
 | `CAudioComparer::InnerPrepareFile` | `0x1408fe600–0x1408ffd80` | 6,016 B | Calls audio loading and feature preparation stages. |
 | `CAudioComparer::PrepareFile` | `0x1408ffe20–0x14090028d` | 1,133 B | Higher-level per-file preparation wrapper. |
 | `CAudioComparer::CompareFile` | `0x1409003b0–0x1409014a5` | 4,341 B | Pairwise comparison dispatcher. |
@@ -76,31 +76,35 @@ signed int8, signed int16, and float32; source channel layouts are 1, 2, 6,
 and 8 channels. The downmix coefficients and integer/fractional resampling
 callbacks are documented in [native-loadsound.md](native-loadsound.md).
 
-## 3. CalculateSkeleton — a concrete formula recovered
+## 3. CalculateSkeleton — native fixed-bucket moment formula recovered
 
 Function: `0x1408fe310–0x1408fe5fb`.
 
 **Observed constraints and behavior:**
 
 - Input vector must contain at least `0x1000` = 4,096 float elements.
-- Output vector is grown to at least `0x64` = 100 float elements if it is smaller. This is a minimum, not proof that output is always exactly 100.
+- The output vector is normalized to exactly `0x64` = 100 float elements: longer vectors are truncated and shorter vectors are extended.
 - The source traversal is capped at `0xa17fc` = 661,500 float elements.
-- A bucket width is computed by integer division of 661,500 by the output count (the code also handles a final partial bucket).
-- For each bucket, the routine accumulates the sum and the sum of squares, computes the mean and mean-square, subtracts the squared mean, clamps negative round-off to zero, then takes the square root.
+- The 100 fixed bucket boundaries use integer division of 661,500 by 100, giving 6,615 samples per complete bucket. The final processed bucket can be partial.
+- For each bucket, the function accumulates the raw sum and sum of squares sequentially in float32.
+- The final calculation divides both accumulators by **twice** the bucket sample count, not by the sample count alone.
 
-The mathematical form is:
+For a bucket containing n values, define:
 
 ```text
-mean_j      = sum(x[i] for i in bucket_j) / n_j
-mean_sq_j   = sum(x[i] * x[i] for i in bucket_j) / n_j
-skeleton[j] = sqrt(max(0, mean_sq_j - mean_j * mean_j))
+S = sum(x[i])
+Q = sum(x[i] * x[i])
+scale = 1 / (2*n)
+skeleton[j] = sqrt(max(0, Q*scale - (S*scale)*(S*scale)))
 ```
 
-This is the population standard deviation of the samples in each bucket.
+This is **not** the textbook population standard deviation. The divide-by-two factor is directly visible: the machine code converts the bucket length to float, doubles it, divides the scalar 1.0 by that value, then scales both the sum and sum-of-squares accumulators before subtracting the squared scaled sum.
 
-**Interpretation:** the output is a coarse temporal activity/amplitude-variation envelope. The internal method name is Skeleton; the disassembly establishes the local standard deviation calculation, but not the author's intended conceptual label beyond that.
+The native routine writes each completed bucket value to the corresponding output slot. If the input ends partway through the 661500-sample range, it writes one final partial-bucket value. For a newly created output vector, buckets beyond the processed input remain zero because the resize/extension helper fills the new region with zero. The routine does not explicitly clear an already-populated 100-element output vector, so callers should use a fresh/cleared destination when matching this reference behavior.
 
-**Caution:** 661,500 equals 15 × 44,100 arithmetically, but that alone does not prove a 44.1 kHz sample rate or a 15-second semantic window.
+Because the LoadSound variant A stream passed through this call is 22050 samples/s, the 661500-sample cap corresponds to 30 seconds for this path.
+
+**Interpretation boundary:** the output is a 100-element time-indexed moment descriptor. The exact intended acoustic meaning of this nonstandard scaling and its later consumer are not yet established. Do not label it as ordinary standard deviation.
 
 ## 4. PreciseBuild and BuildBarks
 
@@ -565,7 +569,7 @@ Prioritize work in this order:
 
 The latest native disassembly establishes:
 
-- `CalculateSkeleton` computes per-bucket population standard deviation, using no more than 661,500 source float elements and ensuring at least 100 output elements.
+- `CalculateSkeleton` returns exactly 100 fixed-width bucket values, capped at 661,500 samples. Its recovered formula is `sqrt(max(0, Q/(2n) - (S/(2n))^2))`, not textbook population standard deviation.
 - `PreciseBuild` calls `BuildBarks` and post-processes twelve descriptor slots.
 - `CalculatePrecise` supports two alternate feature-data layouts, distinguished by object pointers at offsets `+0x28` and `+0x20`.
 - The `+0x28` path uses a 23-part `CorrelatePearson` helper. Each call constructs shifted-alignment vectors, applies a division/sanitizing/clamping pipeline, and writes outputs through buffers; a recovered final formula then combines helper scalar A and mean B.
