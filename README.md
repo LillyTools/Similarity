@@ -39,7 +39,7 @@ See [prepared-feature-comparison.md](docs/prepared-feature-comparison.md) for th
 - src/similarity/precise_slot_candidates.py — centered reference-window positive Pearson candidates for each 12-slot descriptor.
 - src/similarity/precise_window_stats.py — rolling mean-like and inverse-standard-deviation-like statistics.
 - src/similarity/precise_prepared_comparison.py — prepared-feature 23-part and bidirectional 12-slot comparison wrappers.
-- src/similarity/buildbarks_bands.py — recovered BuildBarks frequency edges, 2048-bin partition, per-band mean/sample-std statistics, and centered/scaled calculation.
+- src/similarity/correlogram_bands.py — recovered 23-band adjacent-frame Pearson correlation, min/max normalization, byte quantization, and +0x28 comparison preparation.\n- src/similarity/buildbarks_bands.py — recovered BuildBarks frequency edges, 2048-bin partition, per-band mean/sample-std statistics, and centered/scaled calculation.
 - src/similarity/kernels/fft_correlation.cl — independent OpenCL C kernels.
 - docs/reverse-engineering-notes.md — binary and algorithm analysis.
 - docs/native-correlatepearson-math.md — recovered CorrelatePearson formula and evidence.
@@ -48,7 +48,7 @@ See [prepared-feature-comparison.md](docs/prepared-feature-comparison.md) for th
 - docs/native-slot-candidate-math.md — recovered 12-slot centered Pearson candidate formula.
 - docs/native-slot-statistics.md — rolling window means and inverse standard deviations.
 - docs/native-bark-bands.md — BuildBarks frequency edges, bin ranges, and per-band calculation.
-- docs/prepared-feature-comparison.md — integration details and validation scope.
+- docs/prepared-feature-comparison.md — prepared-feature comparison integration details.\n- docs/native-correlogram.md — recovered 23-band correlogram producer and byte-quantization finalizer.
 
 ## GPU validation
 
