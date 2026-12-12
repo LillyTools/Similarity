@@ -812,11 +812,11 @@ The independent reference module is
 
 The new `tests/test_audio_input_conversion.py` covers PCM scaling, all
 channel layouts, integer and fractional resampling, activity-start detection,
-fallback behavior, strict input widths, tail handling, and invalid inputs.
-The latest GitHub Actions run
-https://github.com/LillyTools/Similarity/actions/runs/48953240757 completed
-successfully after fixing a test import omission:
-Python 3.10 **158 passed**, Python 3.12 **158 passed**.
+fallback behavior, strict input widths, tail handling, decoder registry
+metadata, and invalid inputs. The latest verified GitHub Actions run for the
+conversion/registry code
+https://github.com/LillyTools/Similarity/actions/runs/48953923242 completed
+successfully: Python 3.10 **160 passed**, Python 3.12 **160 passed**.
 
 
 
@@ -904,3 +904,39 @@ unit tests in `tests/test_audio_input_conversion.py`.
 backend fallback order after a failed open, and unavailable-decoder behavior.
 The relevant `CAudioDecoder::Open` / `CDecoderLink::Mapping` code has been
 located, but the full selection policy is not yet established.
+
+
+## 5O. Decoder-open companion process boundary (2026-12-12)
+
+The main executable's decoder-open request/response path is now established.
+
+- `CDecoderLink::Reinit` reaches `CProcessLink::Reinit` at
+  `0x1408bea20` when the process link is absent.
+- The process link creates a unique named pipe using the
+  `\\\\.\\pipe\\similarity%S%08x%08x` template, constructs a companion
+  executable path from the application directory/basename plus `_log.exe`,
+  and calls `CreateProcessW` with handle inheritance enabled.
+- The child process handle is stored in the process-link state. The decoder
+  command channel creates/maps shared memory and uses `DuplicateHandle` to
+  pass the mapping into that process.
+- `CAudioDecoder::Open` sends command ID 2 and serializes the input item/path
+  into the command channel. `CDecoderLink::ReadCmd` at `0x1408bc220`
+  exchanges the request and reads the response.
+- The Open caller receives a decoder ID from that response and then calls
+  `CDecoderLink::Mapping` at `0x1408b8620`. Mapping is only an ID-to-record
+  lookup; it is not the selection algorithm.
+- `CProcessLink` also has `ProcessLog`, `Read`, and `Write` methods.
+  Do not describe the `_log.exe` companion as logger-only: the same process
+  link transports the decoder command protocol.
+
+**Resolved boundary:** the main executable contains the decoder registry,
+default settings, and client protocol. The selected backend ID is returned
+by the companion process. Its exact extension-matching rules, priority,
+fallback after a failed open, and codec-module loading are not established
+from the supplied main executable. The companion executable itself has not
+been supplied.
+
+See [native-loadsound.md](native-loadsound.md) for the complete decoder
+registry and process-call details. The next required artifact for recovering
+the precise backend choice is the companion `_log.exe` file or a controlled
+capture of its command/response behavior.
