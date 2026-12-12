@@ -62,6 +62,17 @@ from .correlogram_bands import (
     prepare_correlogram_feature_vector_from_samples,
     compare_correlogram_sample_streams,
 )
+from .content_comparison import (
+    ContentComparison,
+    CONTENT_GLOBAL_SPECTRUM_LENGTH,
+    CONTENT_SKELETON_LENGTH,
+    CONTENT_DEFLECTION_LENGTH,
+    CONTENT_GLOBAL_SPECTRUM_WEIGHT,
+    CONTENT_SKELETON_WEIGHT,
+    CONTENT_DEFLECTION_WEIGHT,
+    native_scalar_pearson,
+    compare_content_features,
+)
 from .skeleton_features import (
     SkeletonFeatures,
     SKELETON_MINIMUM_INPUT_SAMPLES,
@@ -182,4 +193,13 @@ __all__ = [
     "SKELETON_OUTPUT_COUNT",
     "SKELETON_BUCKET_SIZE",
     "calculate_skeleton_features",
+    "ContentComparison",
+    "CONTENT_GLOBAL_SPECTRUM_LENGTH",
+    "CONTENT_SKELETON_LENGTH",
+    "CONTENT_DEFLECTION_LENGTH",
+    "CONTENT_GLOBAL_SPECTRUM_WEIGHT",
+    "CONTENT_SKELETON_WEIGHT",
+    "CONTENT_DEFLECTION_WEIGHT",
+    "native_scalar_pearson",
+    "compare_content_features",
 ]
