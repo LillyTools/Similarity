@@ -130,7 +130,7 @@ These names were found in the binary's embedded strings/type information. Their 
 - `CAudioAnalyzer::GetCache`
 - `CAudioAnalyzer::PrepareCache`
 
-**Correction (2026-12-12):** BuildBarks' twelve frequency edges, 2048-bin partition, four-frame rolling sums, four-frame-lag Pearson sequence, and descriptor-to-band mapping are now recovered and independently implemented. LoadSound's twelve-row table and callbacks establish float32 mono output, source signed-int8/signed-int16/float32 formats, 1/2/6/8-channel layouts, mono/stereo/5.1/7.1 mix coefficients, and integer/fractional sample-rate conversion paths. The PreciseBuild target rate is 22050 samples/s. Codec-specific decoder selection, fractional-resampler edge/flush behavior, and activity-trim policy remain open. See [native-loadsound.md](native-loadsound.md). `CalculateFFTDeflection` still requires separate analysis.
+**Correction (2026-12-12):** BuildBarks' twelve frequency edges, 2048-bin partition, four-frame rolling sums, four-frame-lag Pearson sequence, and descriptor-to-band mapping are now recovered and independently implemented. LoadSound's twelve-row table and callbacks establish float32 mono output, source signed-int8/signed-int16/float32 formats, 1/2/6/8-channel layouts, mono/stereo/5.1/7.1 mix coefficients, integer/fractional sample-rate conversion, and its half-second activity-start selection rule. The PreciseBuild target rate is 22050 samples/s. Remaining LoadSound gaps are codec-specific decoder selection and exact EOF/chunk-boundary behavior. See [native-loadsound.md](native-loadsound.md). `CalculateFFTDeflection` still requires separate analysis.
 
 ## 5. The strongest recovered part: embedded OpenCL correlation kernel
 
@@ -307,7 +307,7 @@ Still unresolved:
 - Native DFT backend identity and exact interpretation of plan fields.
 - Exact native tiled chunk advance, padding, overlap and tail handling.
 - Exact upstream candidate transform in the twelve-slot path and the semantic mapping of twelve descriptors.
-- Codec-specific decoder selection, fractional-resampler priming/flush behavior, LoadSound activity-trim policy, vendor FFT/IPP numerical parity, and end-to-end Precise score parity. Source PCM conversion, mono downmix coefficients, float32 mono output, and integer/fractional resampler callback structures are now recovered.
+- Codec-specific decoder selection, exact fractional-resampler EOF/chunk-boundary parity, vendor FFT/IPP numerical parity, and end-to-end Precise score parity. Source PCM conversion, mono downmix coefficients, both rate-conversion callback structures, and LoadSound activity-start selection are recovered.
 - Actual OpenCL device execution and performance.
 
 Do not infer that the native FFT backend is a named third-party library. The twelve BuildBarks descriptor slots are confirmed to map to the twelve bands in ascending frequency order.
@@ -350,7 +350,7 @@ Never report GPU runtime, speedup, or numerical error on real hardware until it 
 
 These are the most important unanswered Precise questions:
 
-1. **Input decoding and canonicalization:** the PreciseBuild path converts signed int8, signed int16, or float32 source samples in 1/2/6/8-channel layouts to float32 mono at 22050 samples/s. The 12-row table and converter callbacks establish mono/stereo/5.1/7.1 mixing coefficients. Integer-rate conversion averages complete groups of source samples; non-integer conversion uses a fractional-phase weighted average between adjacent converted samples. Still unknown: which decoder backend is selected for a given file, fractional-resampler priming/flush details, and the exact activity-dependent trim/index policy. See [native-loadsound.md](native-loadsound.md).
+1. **Input decoding and canonicalization:** source signed-int8, signed-int16, or float32 samples in 1/2/6/8-channel layouts are converted to float32 mono. The PreciseBuild branch requests 22050 samples/s. Integer-rate conversion averages complete groups; fractional conversion uses the recovered fractional-phase boundary average with phase initialized to the source/target ratio and previous sample initialized to zero. LoadSound activity selection compares adjacent half-second absolute-amplitude windows, tracks a qualifying rise, and has a separate signed-positive fallback. Still unknown: selected decoder backend per file and exact decoder/reader EOF chunk-boundary behavior. See [native-loadsound.md](native-loadsound.md).
 2. **`PrecisePrecalculate`:** what arrays are produced, and what are their dimensions and meanings?
 3. **`PreciseBuild`:** how does decoded audio become the final per-file feature data?
 4. **`BuildBarks`:** its twelve bands and temporal aggregation are reconstructed; validate float-level parity against the original program.
@@ -370,7 +370,7 @@ Do not spend the next iteration on UI or broad image analysis. Focus only on Pre
 1. Use Ghidra/IDA on the PE32+ x64 executable.
 2. Inspect CodeView/PDB metadata. The referenced PDB path is present, but the PDB itself is not part of the upload.
 3. Find cross-references to the strings/methods `PrecisePrecalculate`, `PreciseBuild`, `BuildBarks`, `CalculateFFTDeflection`, `CalculateSkeleton`, and `CalculatePrecise`.
-4. Read [native-loadsound.md](native-loadsound.md), then trace codec-specific decoder selection, fractional-resampler priming/flush details, and the exact LoadSound trim/index policy.
+4. Read [native-loadsound.md](native-loadsound.md), then trace codec-specific decoder selection and compare exact fractional-resampler EOF/chunk-boundary behavior and activity-start offsets with controlled files.
 5. Identify all buffer dimensions and persist those findings in this document with confidence labels.
 
 ### Phase B — use the original application as a black-box oracle
@@ -458,7 +458,7 @@ scale = sqrt(n/(n-1)) / sample_std
 
 For values at or below 1e-6, it leaves the sample_std value unchanged. The independent `buildbarks_band_statistics()` implementation and tests preserve this edge behavior. The exact IPP symbol remains unidentified, but the statistical output contract is now established.
 
-The temporal BuildBarks producer and PreciseBuild byte finalization are now implemented. LoadSound's source PCM formats, mono/stereo/5.1/7.1 downmix coefficients, float32 mono output, and integer/fractional resampling callback structures are recovered. Codec-specific decoder selection, fractional callback edge handling, activity-trim policy, and vendor FFT/IPP numerical parity remain open.
+The temporal BuildBarks producer and PreciseBuild byte finalization are now implemented. LoadSound's source PCM formats, mono/stereo/5.1/7.1 downmix coefficients, float32 mono output, integer/fractional resampling callbacks, and the half-second activity-start scan are recovered. Codec-specific decoder selection, exact EOF/chunk-boundary parity, and vendor FFT/IPP numerical parity remain open.
 
 ## 5D. Prepared-feature comparison integration (2026-12-12)
 
@@ -497,7 +497,7 @@ The added pytest module has not yet been run as part of the full repository
 test suite in a project checkout, and no GitHub Actions status was reported
 for the integration commits.
 
-The LoadSound conversion table, channel-mixing coefficients, and rate-conversion callback structure are now analyzed in [native-loadsound.md](native-loadsound.md). Next work should identify codec-specific decoder selection, verify fractional-resampler priming/flush behavior and activity trimming, compare independent FFT/feature values against controlled oracle scores, and continue the separate `CalculateFFTDeflection` path.
+The LoadSound conversion table, channel-mixing coefficients, both rate-conversion callbacks, and activity-start scan are now analyzed in [native-loadsound.md](native-loadsound.md). Next work should identify codec-specific decoder selection, verify EOF/chunk-boundary behavior against the original app, compare independent FFT/feature values against controlled oracle scores, and continue the separate `CalculateFFTDeflection` path.
 
 
 ## 5E. CalculateCorrelogram output finalizer and byte representation (2026-12-12)
@@ -596,12 +596,12 @@ The 2048-point path is now integrated with the 23-band pipeline through
 The LoadSound input conversion is now recovered: source signed-int8,
 signed-int16, or float32 samples in 1/2/6/8-channel layouts are converted to
 float32 mono. The PreciseBuild branch requests 22050 samples/s; its converter
-uses either exact-integer group averaging or a fractional-phase weighted
-average. Decoder selection, fractional-resampler priming/flush details, and
-the amplitude-dependent trim/index policy remain open; see
-[native-loadsound.md](native-loadsound.md). The native window coefficient
-equation is the symmetric Hann window, though exact coefficient rounding and
-FFT backend parity are not guaranteed by the independent reference.
+uses exact-integer group averaging or the recovered fractional-phase
+weighted-average callback. The half-second activity-start scan is also
+recovered. Decoder selection and precise EOF/chunk-boundary parity remain
+open; see [native-loadsound.md](native-loadsound.md). The native window
+coefficient equation is the symmetric Hann window, though exact coefficient
+rounding and FFT backend parity are not guaranteed by the independent reference.
 
 
 ## 5G. Native CFFT window function and decoded-sample reference path (2026-12-12)
@@ -640,7 +640,7 @@ the native window coefficients are generated through a double-precision
 paired recurrence before float conversion, while the reference evaluates the
 cosine equation directly; the FFT backends may also differ numerically.
 
-For the 4096-point path, Hann framing, magnitude extraction, the complete mathematical BuildBarks temporal descriptor producer, per-slot byte finalization, and the +0x20 bidirectional comparison path are implemented. LoadSound's float32-mono target, source sample formats, channel layouts, mixing coefficients, and integer/fractional resampler callback structure are recovered. Remaining input-side work is codec-specific decoder selection, fractional-resampler priming/flush details, and activity-trim behavior, plus oracle parity.
+For the 4096-point path, Hann framing, magnitude extraction, the complete mathematical BuildBarks temporal descriptor producer, per-slot byte finalization, and the +0x20 bidirectional comparison path are implemented. LoadSound's float32-mono target, source sample formats, channel layouts, mixing coefficients, integer/fractional resampler callbacks, and activity-start scan are recovered. Remaining input-side work is codec-specific decoder selection and exact reader EOF/chunk-boundary behavior, plus oracle parity.
 
 
 ## 5H. BuildBarks descriptor-to-band mapping (2026-12-12)
@@ -763,15 +763,12 @@ for the instruction-level evidence.
   phase-tracked weighted average between adjacent converted samples.
 - The stream passed to PreciseBuild is float32 mono at 22050 samples/s.
 
-**Still unknown:** the decoder backend selected for each file, the initial
-previous-sample state and end-of-stream flush policy for fractional-rate
-conversion, and the exact activity-dependent trim/index rule. The LoadSound
-scan uses absolute sample magnitudes, rolling sums, threshold comparisons,
-and a vector-start shift; do not replace it with a guessed generic
-silence-trimming implementation.
-
-The independent sample-stream APIs remain float-array references. They do
-not claim to reproduce proprietary file decoding or the complete resampler.
+**Still unknown:** the decoder backend selected for each file and exact
+reader EOF/chunk-boundary behavior. Fractional resampler phase and
+previous-sample initialization, the callback operation sequence, and the
+activity-start selection rule have since been recovered in sections 5L and
+5M. The independent sample-stream APIs remain array references; they do not
+reproduce proprietary file decoding or the full reader's chunk scheduling.
 
 
 ## 5L. LoadSound PCM conversion and resampling callbacks (2026-12-12)
@@ -791,26 +788,72 @@ sample-rate ratios and another for fractional ratios.
   fourth channel slot a lower coefficient than the other channels.
 - Exact integer-ratio conversion accumulates a complete group of converted
   mono samples and emits the group mean.
-- Fractional-rate conversion keeps phase, previous-sample, accumulator, and
-  source-sample count state. It averages complete samples plus a phase-weighted
-  boundary sample. Priming and end-of-stream flush behavior remain open.
+- Fractional-rate conversion initializes phase to the float32
+  source/target ratio and initializes previous sample to zero (the context
+  qword at +0x20 is cleared before the phase field is assigned).
+- While phase > 1, whole samples are accumulated. The boundary is
+  `(1-phase)*previous + phase*current`; output divides the sum of complete
+  samples and the boundary by `complete_count+1`.
+- After output, phase advances by the rate ratio; the input/previous sample
+  advances only when phase is at least 1.0.
+- No explicit EOF flush was found; exact final tail behavior is still a
+  medium-confidence inference.
 
 The independent reference module is
 `src/similarity/audio_input_conversion.py`:
 
 - `convert_pcm_frames_to_mono_float32()` covers all twelve source
   format/channel combinations.
-- `downsample_integer_rate_ratio()` implements the exact integer group
-  averaging path.
+- `downsample_integer_rate_ratio()` implements exact-integer group averaging.
+- `resample_fractional_rate_ratio()` implements the fractional callback over
+  an in-memory mono stream.
+- `loadsound_activity_start_offset()` returns the native activity-scan start
+  offset for an already-converted mono stream.
 
 The new `tests/test_audio_input_conversion.py` covers PCM scaling, all
-channel layouts, integer-rate conversion, tail handling, strict input widths,
-and invalid inputs. The first CI run at
-`73a5650a9faad5828415089cc56d9490d8bb5139` passed both Python 3.10 and 3.12.
-The subsequent strict-width test initially failed because one assertion
-expected ValueError rather than TypeError for a mismatched dtype. That
-expectation was corrected in
-`49575083d072b20304e32d89b6a3ac19aae0d82d`. The rerun at
-https://github.com/LillyTools/Similarity/actions/runs/48952466219 completed
-successfully: Python 3.10 **149 passed**, Python 3.12 **149 passed**.
+channel layouts, integer and fractional resampling, activity-start detection,
+fallback behavior, strict input widths, tail handling, and invalid inputs.
+The latest GitHub Actions run
+https://github.com/LillyTools/Similarity/actions/runs/48953240757 completed
+successfully after fixing a test import omission:
+Python 3.10 **158 passed**, Python 3.12 **158 passed**.
 
+
+
+## 5M. LoadSound activity-based start selection (2026-12-12)
+
+The post-conversion scan in both LoadSound variants is recovered and
+independently implemented in `loadsound_activity_start_offset()`.
+
+For target rate R, the algorithm uses M=R/2 samples per half-second window.
+It calculates global mean absolute amplitude, then advances two rolling
+absolute-amplitude windows. The recent window starts at each candidate offset;
+the preceding window is initially a growing prefix and later a full rolling
+window.
+
+For each candidate i=M+k:
+
+```text
+rise = (recent_window_abs_sum - preceding_window_abs_sum) / M
+threshold = global_mean_abs * 0.3330000042915344
+```
+
+A candidate is retained only if its rise strictly exceeds both the threshold
+and the prior best. The scan stops once the current candidate index is more
+than 2*M samples past the retained best candidate. If selected, the returned
+start offset is best_candidate_index-M.
+
+If no rising candidate is found, the fallback chooses the first original
+signed float sample strictly greater than
+global_mean_abs*0.10000000149011612. The fallback does not apply abs(); this
+asymmetry is directly visible in the native comparison instruction and is
+preserved in the independent reference. A global mean absolute level below
+1e-6 bypasses the scan.
+
+Variant A uses R=22050 (M=11025, stop distance 22050); variant B uses R=16000
+(M=8000, stop distance 16000). Both behaviors and the exact threshold
+constants are detailed in [native-loadsound.md](native-loadsound.md).
+
+The implementation has deterministic tests for a rising step, fallback,
+negative-polarity fallback behavior, silence, empty input, and input
+validation. These tests are included in the 158-pass Python 3.10/3.12 CI run.
