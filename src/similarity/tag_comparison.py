@@ -75,7 +75,7 @@ def native_windows_filename_stem(file_path: str) -> str:
     if not isinstance(file_path, str):
         raise TypeError("file_path must be str")
 
-    basename_start = file_path.rfind("\\\\") + 1
+    basename_start = file_path.rfind("\\") + 1
     last_dot = file_path.rfind(".")
     if last_dot >= basename_start:
         return file_path[basename_start:last_dot]
