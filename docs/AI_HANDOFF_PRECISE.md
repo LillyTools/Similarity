@@ -1292,9 +1292,9 @@ of the three other source fields.
 
 **Still unresolved:** semantic names for the source fields at
 `+0x28`, `+0x48`, and `+0x68`. Do not guess title, album, or artist order
-until their source-object writers are traced. The user-facing Tags field list
-is known from product documentation, but it does not by itself label native
-memory offsets.
+until the companion GetInfo producer or a controlled original-app test
+confirms the semantic order. The main executable does establish the exact
+fixed-buffer-to-source-record-to-Tags-slot copy sequence.
 
 The GitHub Actions run
 https://github.com/LillyTools/Similarity/actions/runs/48959555752
@@ -1308,7 +1308,7 @@ aggregation tests.
 The Tags source-to-slot order is now traced through the
 `CAudioDecoder::GetInfo` payload consumed in `InnerPrepareFile`.
 
-The main executable requests a `0x60c)-byte payload at `0x1408feac6`.
+The main executable requests a `0x60c`-byte payload at `0x1408feac6`.
 Its three 0x200-byte text buffers are copied as follows:
 
 - GetInfo `+0x20c` -> source record `+0x28` -> Tags inner `+0x28`;
@@ -1336,3 +1336,7 @@ rename the neutral fields in `TagTextFields` to title/artist/album until a
 companion trace or controlled original-app test confirms that order.
 
 Full offsets and caveats are in [native-tag-comparison.md](native-tag-comparison.md).
+
+The GitHub Actions run
+https://github.com/LillyTools/Similarity/actions/runs/48960642875
+completed successfully with **230 passed** on Python 3.10 and Python 3.12.
