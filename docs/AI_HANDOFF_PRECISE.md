@@ -1309,6 +1309,12 @@ The Tags source-to-slot order is now traced through the
 `CAudioDecoder::GetInfo` payload consumed in `InnerPrepareFile`.
 
 The main executable requests a `0x60c`-byte payload at `0x1408feac6`.
+Client-side `CAudioDecoder::GetInfo` at `0x1408b92b0` validates the
+response type/status and bulk-copies exactly `0x60c` bytes through
+`0x1408bfa30`. It does not parse or label the three text buffers. Their
+semantic names must therefore come from the companion response producer,
+not from the main executable's GetInfo client.
+
 Its three 0x200-byte text buffers are copied as follows:
 
 - GetInfo `+0x20c` -> source record `+0x28` -> Tags inner `+0x28`;
