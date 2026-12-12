@@ -71,3 +71,40 @@ def test_each_component_can_score_perfectly_when_it_is_the_only_active_field():
 def test_tag_api_validates_inputs():
     with pytest.raises(TypeError):
         compare_tag_text_fields("not fields", TagTextFields("", "", "", ""))
+
+
+
+def test_native_windows_filename_stem_removes_directory_and_final_extension():
+    from similarity.tag_comparison import native_windows_filename_stem
+
+    assert native_windows_filename_stem(r"C:\Music\Song.live.flac") == "Song.live"
+    assert native_windows_filename_stem(r"D:\Archive\Take 01.wav") == "Take 01"
+
+
+def test_native_windows_filename_stem_preserves_basename_without_extension():
+    from similarity.tag_comparison import native_windows_filename_stem
+
+    assert native_windows_filename_stem(r"C:\Music\Live Set") == "Live Set"
+    assert native_windows_filename_stem("track.flac") == "track"
+    assert native_windows_filename_stem("") == ""
+
+
+def test_native_windows_filename_stem_uses_only_backslash_as_separator():
+    from similarity.tag_comparison import native_windows_filename_stem
+
+    assert native_windows_filename_stem("C:/Music/track.flac") == "C:/Music/track"
+
+
+def test_tags_factory_builds_filename_stem_and_preserves_other_slots():
+    fields = TagTextFields.from_source_record(
+        r"C:\Music\Track.flac",
+        "source +0x28",
+        "source +0x48",
+        "source +0x68",
+    )
+    assert fields == TagTextFields(
+        "Track",
+        "source +0x28",
+        "source +0x48",
+        "source +0x68",
+    )
