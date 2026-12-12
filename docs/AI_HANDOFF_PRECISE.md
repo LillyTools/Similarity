@@ -500,3 +500,42 @@ for the integration commits.
 Next work remains focused on the upstream producer path: resolve
 `CalculateCorrelogram`, `CalculateFFTDeflection`, cache population, and the
 twelve descriptor pointer mapping before attempting a PCM-to-feature builder.
+
+
+## 5E. CalculateCorrelogram output finalizer and byte representation (2026-12-12)
+
+Direct disassembly of `0x140905cc0`, its dispatch wrappers, and their concrete
+IPPCODE targets resolved the previously unknown +0x28 finalization stage.
+
+- The 23 rows are the 23 frequency-band-major adjacent-frame Pearson tracks
+  created by `CalculateCorrelogram`.
+- For each row, dispatch wrapper `0x140001d10` computes the minimum and
+  maximum.
+- When `max-min > 1e-6`, wrapper `0x140001d40` applies
+  `(x-min) * (1.0/(max-min))`. The scalar constant is exactly 1.0.
+- Wrapper `0x140001d70` then converts the entire vector to unsigned bytes.
+  The caller supplies fifth argument -8. Helper `0x140a131f0` maps this to
+  multiplier 256 (`2^8`). The conversion multiplies by 256, upper-clamps
+  to 255, uses `cvtps2dq`, and unsigned-saturating packs to bytes.
+- Later helper `0x140905fd0` calls `0x140001ce0` to widen the bytes back to
+  float32. The dispatched IPPCODE implementations use unsigned-byte
+  zero-extension followed by integer-to-float conversion. Consequently the
+  Pearson comparator operates on integer-valued float samples in [0,255].
+
+The independent module `src/similarity/correlogram_bands.py` now includes
+`finalize_correlogram_feature_rows()`,
+`prepare_correlogram_feature_vector()`, and
+`compare_correlogram_spectrum_frames()`. These complete the analyzed
+CalculateCorrelogram path from cached 1024-bin frames through the +0x28
+comparison score, while leaving the earlier PCM/cache/spectrum-frame producer
+outside the implementation.
+
+The byte conversion uses `cvtps2dq`, which follows the process MXCSR rounding
+mode. The Python reference uses round-to-nearest-even, matching the usual
+default mode. A process that changes MXCSR rounding controls can differ at
+half-integer quantization boundaries.
+
+Important naming correction: the embedded string `Similarity::CrossCorrelation`
+is referenced by `0x1408effd0`, the separate 12-slot candidate routine. Do
+not assign that method label to the unnamed scalar Pearson helper at
+`0x1408fbae0`, which is called from CalculateCorrelogram.
