@@ -1331,12 +1331,23 @@ GetInfo strings are Title, Artist, Album, giving the likely Tags mapping:
 
 This remains a **high-confidence inference**, not a proven companion ABI:
 the helper process that creates the GetInfo block was not supplied, and the
-main executable treats the three 0x200-byte buffers as opaque strings. Do not
-rename the neutral fields in `TagTextFields` to title/artist/album until a
-companion trace or controlled original-app test confirms that order.
+main executable treats the three 0x200-byte buffers as opaque strings.
+Corroborating main-executable metadata exists: `helperTitles`,
+`helperArtists`, and `helperAlbums` are registered in that order, and a
+separate key table contains `TAG_TITLE`, `TAG_ARTIST`, and `TAG_ALBUM`
+in the same order. Those helper records are not directly linked to the
+opaque GetInfo response fields, so keep `TagTextFields` neutral until the
+companion trace or a controlled original-app response confirms the mapping.
 
-Full offsets and caveats are in [native-tag-comparison.md](native-tag-comparison.md).
+Full offsets, helper-name evidence, and caveats are in
+[native-tag-comparison.md](native-tag-comparison.md).
 
 The GitHub Actions run
 https://github.com/LillyTools/Similarity/actions/runs/48960642875
 completed successfully with **230 passed** on Python 3.10 and Python 3.12.
+
+
+The tag-helper corroboration is specifically visible in
+`0x140984d40` (default helper-name registration) and
+`0x1409817b0` (TAG_* key registration). These support, but do not prove,
+the GetInfo semantic order.
