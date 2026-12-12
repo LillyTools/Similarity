@@ -175,8 +175,8 @@ def frame_audio_for_cfft(
     """
     if isinstance(fft_length, bool) or not isinstance(fft_length, (int, np.integer)):
         raise TypeError("fft_length must be an integer")
-    if fft_length <= 0 or (fft_length & (fft_length - 1)) != 0:
-        raise ValueError("fft_length must be a positive power of two")
+    if fft_length < 4 or (fft_length & (fft_length - 1)) != 0:
+        raise ValueError("fft_length must be a power of two of at least 4")
 
     width = int(fft_length)
     if hop_length is None:
