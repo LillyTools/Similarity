@@ -355,7 +355,7 @@ These are the most important unanswered Precise questions:
 3. **`PreciseBuild`:** how does decoded audio become the final per-file feature data?
 4. **`BuildBarks`:** its twelve bands and temporal aggregation are reconstructed; validate float-level parity against the original program.
 5. **`CalculateFFTDeflection`:** the mathematical producer is recovered and independently implemented; verify its two output vectors and low-bit values against controlled original-app runs.
-6. **`CalculateSkeleton`:** its 100-value builder and nonstandard moment formula are now recovered; determine the intended acoustic interpretation and identify its consumer.
+6. **`CalculateSkeleton`:** its 100-value builder and nonstandard moment formula are recovered and its consumer is mapped to the 0.2-weighted term in the three-component CompareFile score; validate low-bit parity against the original app.
 7. **`CalculateCorrelogram`:** how the block correlation structure is formed and parameterized.
 8. **`CalculatePrecise`:** how the two GPU reduction outputs, both matching directions, and any feature/block weights become one file-pair score.
 9. **`blocks`, `dataLen`, `filterLen`, `useDatas`, `useFilter`:** actual host-side meaning and array layouts.
@@ -1058,3 +1058,54 @@ meaning or downstream use of the native Skeleton vector.
 **Unknown:** the method name is visible, and the numeric descriptor formula
 is now known, but the precise acoustic interpretation and downstream consumer
 of these 100 values are not yet established.
+
+
+## 5R. CompareFile three-feature score (2026-12-12)
+
+The Skeleton descriptor's consumer is now mapped. `InnerPrepareFile` stores
+a shared feature object at outer offset `+0x18`, with:
+
+- `+0x08`: 100-value CalculateSkeleton descriptor;
+- `+0x20`: 10-value CalculateFFTDeflection adjacent-segment correlations;
+- `+0x38`: 2048-value CalculateFFTDeflection global weighted spectrum.
+
+`CAudioComparer::CompareFile` calls helper `0x1409073d0` when flag bit
+`0x2` is enabled. The helper requires both feature objects and checks both
+global spectra are exactly 2048 float32 values. It then calls scalar Pearson
+helper `0x1408fbae0` on the global, Skeleton, and Deflection vectors.
+
+The scalar helper's zero-variance behavior is recovered:
+- if both vectors have zero variance, Pearson returns **1.0**;
+- if only one has zero variance, Pearson returns **0.0**;
+- otherwise it returns the Pearson coefficient after non-finite sanitization
+  and clamping to [-1,1].
+
+The caller clears the sign bit (absolute value) on each Pearson result and
+combines them as:
+
+```text
+score = min(1, sqrt(
+    0.6*abs(r_global)^2 +
+    0.2*abs(r_skeleton)^2 +
+    0.2*abs(r_deflection)^2
+))
+```
+
+This is a weighted RMS score, not a weighted arithmetic mean. The native
+constants are float32 0.6000000238418579 and 0.20000000298023224.
+
+The independent module `src/similarity/content_comparison.py` exposes
+`native_scalar_pearson()` and `compare_content_features()`. It uses
+float64 reductions for readable/formula-level Pearson behavior and preserves
+float32 weighting order for the final score. Tests in
+`tests/test_content_comparison.py` cover identical and inverted vectors,
+both-constant and one-constant Pearson cases, weighted component effects,
+invalid descriptor lengths, and invalid inputs.
+
+The latest code CI run
+https://github.com/LillyTools/Similarity/actions/runs/48956252214 passed
+Python 3.10 **185 tests** and Python 3.12 **185 tests**. This verifies the
+independent implementation and test suite; it does not prove bit-identical
+IPP scalar reductions or the original application's end-to-end score.
+
+Full callsite notes are in [native-content-comparison.md](native-content-comparison.md).
