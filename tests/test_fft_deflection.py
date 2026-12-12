@@ -64,7 +64,7 @@ def test_fft_deflection_skips_adjacent_correlations_for_eleven_or_fewer_frames()
     )
 
 
-def test_fft_deflection_zero_variance_spectra_produce_zero_correlations():
+def test_fft_deflection_scaled_spectra_preserve_adjacent_shape_correlation():
     frames = np.ones((12, 2048), dtype=np.float32)
     frames *= np.arange(1, 13, dtype=np.float32)[:, None]
     result = calculate_fft_deflection_features(
