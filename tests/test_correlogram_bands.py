@@ -172,3 +172,30 @@ def test_compare_complex_fft_frames_identical_input_scores_one():
     result = compare_correlogram_fft_frames(frames, frames.copy())
     assert result.candidate_scores.shape == (23, 1)
     assert result.score == pytest.approx(1.0, abs=2e-6)
+
+
+
+def test_decoded_sample_stream_runs_through_2048_hann_fft_to_feature_vector():
+    from similarity.correlogram_bands import prepare_correlogram_feature_vector_from_samples
+    from similarity.fft_magnitude import correlogram_magnitude_frames_from_samples
+
+    rng = np.random.default_rng(23007)
+    samples = rng.normal(size=8192).astype(np.float32)
+    mags = correlogram_magnitude_frames_from_samples(samples)
+    features = prepare_correlogram_feature_vector_from_samples(samples)
+
+    assert mags.shape == (7, 1024)
+    assert features.shape == (23 * 6,)
+    assert features.dtype == np.float32
+    assert np.isfinite(features).all()
+
+
+def test_identical_decoded_sample_streams_have_same_23_part_candidates():
+    from similarity.correlogram_bands import compare_correlogram_sample_streams
+
+    samples = np.random.default_rng(23008).normal(size=12288).astype(np.float32)
+    result = compare_correlogram_sample_streams(samples, samples.copy())
+
+    assert result.candidate_scores.shape[0] == 23
+    assert result.candidate_scores.shape[1] == 1
+    assert np.isfinite(result.candidate_scores).all()
