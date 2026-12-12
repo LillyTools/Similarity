@@ -139,8 +139,8 @@ def test_precalculated_comparison_requires_matching_window_lengths():
 
 def test_buildbarks_pipeline_has_explicit_precalculate_adapter():
     from similarity.buildbarks_bands import (
-        buildbarks_temporal_features,
         compare_buildbarks_precalculated_spectrum_frames,
+        prepare_buildbarks_feature_slots,
         prepare_buildbarks_precalculated_slots,
     )
     from similarity.precise_prepared_comparison import compare_prepared_12_slot_features
@@ -158,8 +158,8 @@ def test_buildbarks_pipeline_has_explicit_precalculate_adapter():
     actual = compare_buildbarks_precalculated_spectrum_frames(
         first_frames, second_frames
     )
-    first_slots = buildbarks_temporal_features(first_frames)
-    second_slots = buildbarks_temporal_features(second_frames)
+    first_slots = prepare_buildbarks_feature_slots(first_frames)
+    second_slots = prepare_buildbarks_feature_slots(second_frames)
     expected = compare_prepared_12_slot_features(first_slots, second_slots)
     assert actual.score == pytest.approx(expected.score, abs=2e-6)
 
