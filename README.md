@@ -42,6 +42,7 @@ See [prepared-feature-comparison.md](docs/prepared-feature-comparison.md) for th
 - src/similarity/precise_aggregation.py — recovered Precise 23-part / 12-slot reducers.
 - src/similarity/precise_slot_candidates.py — centered reference-window positive Pearson candidates for each 12-slot descriptor.
 - src/similarity/precise_window_stats.py — rolling mean-like and inverse-standard-deviation-like statistics.
+- src/similarity/precise_precalculate.py — native-style widening of twelve byte descriptors to float32, rolling-stat preparation, and bidirectional pre-calculated 12-slot comparison.
 - src/similarity/precise_prepared_comparison.py — prepared-feature 23-part and bidirectional 12-slot comparison wrappers.
 - src/similarity/fft_magnitude.py — recovered symmetric Hann window, 50%-overlap CFFT framing, NumPy real-FFT reference, CFFT magnitude reference, and positive-frequency bin extraction for 2048/4096-point transforms.
 - src/similarity/correlogram_bands.py — recovered 23-band adjacent-frame Pearson correlation, min/max normalization, byte quantization, and +0x28 comparison preparation from decoded samples or complex 2048-point FFT outputs.
@@ -61,7 +62,7 @@ See [prepared-feature-comparison.md](docs/prepared-feature-comparison.md) for th
 - docs/native-correlogram.md — recovered 23-band correlogram, CFFT magnitude handoff, and byte-quantization finalizer.
 - docs/native-loadsound.md — LoadSound source-format table, mono/stereo/5.1/7.1 conversion coefficients, integer/fractional resampling callbacks, activity-start scan, decoder IDs/defaults, and remaining codec-selection unknowns.
 - docs/native-content-comparison.md — native CompareFile three-feature layout, scalar Pearson edge cases, and weighted score.
-- docs/native-precise-callgraph.md — function-by-function Precise call graph, including the recovered CalculateFFTDeflection path.
+- docs/native-precise-callgraph.md — function-by-function Precise call graph, including CalculateFFTDeflection and the mapped PrecisePrecalculate array contract.
 
 ## GPU validation
 
@@ -77,7 +78,7 @@ The OpenCL kernel is independently authored and uses a conventional radix-2 deci
 The GitHub Actions workflow at
 `.github/workflows/python-tests.yml` runs the complete pytest suite on
 Python 3.10 and 3.12 for pushes and pull requests. The latest verified run
-completed with **185 passed** on both versions, including BuildBarks,
-LoadSound PCM/resampling/activity references, both Precise comparison
-branches, CalculateFFTDeflection, CalculateSkeleton, and the CompareFile
-three-feature score.
+completed with **193 passed** on both versions, including BuildBarks,
+LoadSound PCM/resampling/activity references, PrecisePrecalculate,
+both Precise comparison branches, CalculateFFTDeflection,
+CalculateSkeleton, and the CompareFile three-feature score.
