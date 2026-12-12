@@ -7,6 +7,8 @@ amplitude-based activity-start selector. It does not decode audio files.
 """
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 import numpy as np
 
 LOADSOUND_SOURCE_SAMPLE_BYTES = {
@@ -479,3 +481,102 @@ def loadsound_activity_start_offset(
         if sample > fallback_threshold:
             return index
     return 0
+
+
+@dataclass(frozen=True, slots=True)
+class LoadSoundMonoStream:
+    """Decoded PCM after native-style mono conversion, resampling and trimming."""
+
+    samples: np.ndarray
+    source_frame_count: int
+    converted_sample_count: int
+    activity_start_offset: int
+    target_sample_rate: int
+
+
+def prepare_loadsound_pcm_stream(
+    pcm_samples: np.ndarray,
+    *,
+    sample_format_code: int,
+    channel_layout_code: int,
+    source_sample_rate: int,
+    target_sample_rate: int = 22050,
+    apply_activity_scan: bool = True,
+) -> LoadSoundMonoStream:
+    """Run the recovered LoadSound PCM-to-mono preparation stages.
+
+    This accepts decoded PCM samples, not a compressed audio file. It:
+      1. converts the native source PCM format and channel layout to float32 mono;
+      2. applies the exact integer-ratio or fractional-phase resampling callback;
+      3. optionally selects the activity-based start offset and trims the stream.
+
+    The returned samples represent the stream passed to later feature builders.
+    Set apply_activity_scan=False only when the caller already has a LoadSound-
+    trimmed stream or needs to inspect the pre-trim resampler output.
+    """
+    for value, name in (
+        (source_sample_rate, "source_sample_rate"),
+        (target_sample_rate, "target_sample_rate"),
+    ):
+        if isinstance(value, bool) or not isinstance(value, (int, np.integer)):
+            raise TypeError(f"{name} must be an integer")
+        if int(value) <= 0:
+            raise ValueError(f"{name} must be positive")
+    if not isinstance(apply_activity_scan, (bool, np.bool_)):
+        raise TypeError("apply_activity_scan must be a boolean")
+
+    source_rate = int(source_sample_rate)
+    target_rate = int(target_sample_rate)
+    channel_layout = _validate_code(
+        channel_layout_code,
+        name="channel_layout_code",
+        allowed=LOADSOUND_SOURCE_CHANNEL_COUNTS,
+    )
+    converted = convert_pcm_frames_to_mono_float32(
+        pcm_samples,
+        sample_format_code=sample_format_code,
+        channel_layout_code=channel_layout,
+    )
+
+    source_array = np.asarray(pcm_samples)
+    channel_count = LOADSOUND_SOURCE_CHANNEL_COUNTS[channel_layout]
+    if source_array.ndim == 1:
+        # convert_pcm_frames_to_mono_float32 has already checked divisibility.
+        source_frame_count = int(source_array.size // channel_count)
+    else:
+        # The converter has already validated the (frames, channels) layout.
+        source_frame_count = int(source_array.shape[0])
+
+    _, remainder = divmod(source_rate, target_rate)
+    if remainder == 0:
+        mono = downsample_integer_rate_ratio(
+            converted,
+            source_sample_rate=source_rate,
+            target_sample_rate=target_rate,
+        )
+    else:
+        mono = resample_fractional_rate_ratio(
+            converted,
+            source_sample_rate=source_rate,
+            target_sample_rate=target_rate,
+        )
+
+    mono = np.ascontiguousarray(mono, dtype=np.float32)
+    converted_count = int(mono.size)
+    start_offset = (
+        loadsound_activity_start_offset(
+            mono,
+            target_sample_rate=target_rate,
+        )
+        if apply_activity_scan
+        else 0
+    )
+    trimmed = np.ascontiguousarray(mono[start_offset:], dtype=np.float32)
+
+    return LoadSoundMonoStream(
+        samples=trimmed,
+        source_frame_count=source_frame_count,
+        converted_sample_count=converted_count,
+        activity_start_offset=int(start_offset),
+        target_sample_rate=target_rate,
+    )
