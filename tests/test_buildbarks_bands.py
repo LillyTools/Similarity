@@ -241,3 +241,34 @@ def test_buildbarks_comparison_uses_twelve_feature_slots():
     assert result.forward_candidate_scores.shape == (12, 4)
     assert result.reverse_candidate_scores.shape == (12, 4)
     assert result.score == pytest.approx(1.0, abs=4e-5)
+
+
+
+def test_buildbarks_sample_stream_adapter_runs_4096_point_pipeline():
+    import numpy as np
+    from similarity.buildbarks_bands import prepare_buildbarks_feature_slots_from_samples
+
+    # 4096-point window, 2048-sample hop, eight magnitude frames.
+    samples = np.random.default_rng(12006).normal(size=4096 + 7 * 2048).astype(np.float32)
+    slots = prepare_buildbarks_feature_slots_from_samples(samples)
+
+    assert len(slots) == 12
+    for slot in slots:
+        assert slot.dtype == np.float32
+        assert slot.shape == (1,)
+        assert np.isfinite(slot).all()
+
+
+def test_buildbarks_sample_streams_compare_end_to_end_for_identical_input():
+    import numpy as np
+    from similarity.buildbarks_bands import compare_buildbarks_sample_streams
+
+    # 307 magnitude frames produce 300 descriptor values. This matches the
+    # native M=300 comparison window and yields one candidate per slot.
+    sample_count = 4096 + 306 * 2048
+    samples = np.random.default_rng(12007).normal(size=sample_count).astype(np.float32)
+    result = compare_buildbarks_sample_streams(samples, samples.copy())
+
+    assert result.forward_candidate_scores.shape == (12, 1)
+    assert result.reverse_candidate_scores.shape == (12, 1)
+    assert result.score == pytest.approx(1.0, abs=5e-5)
