@@ -11,9 +11,10 @@ This repository is not the original application's source code, is not affiliated
 - An OpenCL GPU backend with separate template-FFT, signal-block correlation, and normalization kernels.
 - Tests comparing block-FFT dot products and normalized scores against direct correlation.
 - Independent implementations and tests for the recovered 23-part and bidirectional 12-slot Precise aggregation stages.
+- Pairwise comparison wrappers that connect the recovered candidate-generation math to the 23-part and 12-slot aggregators for already-prepared feature data.
 - Binary analysis notes separating observed facts, public documentation, inferences, and unresolved details.
 
-Important scope boundary: the per-offset Pearson equation and the 23-part / 12-slot aggregation have independent implementations. An adaptive direct/full/tiled CPU cross-product planner is also available. This is not yet a full replacement for Similarity's acoustic fingerprints: PCM-to-feature extraction, exact dot-product internals, the exact descriptor-to-band mapping, cache-generation path, and end-to-end score parity remain under investigation. Similarity's Content and Precise methods are distinct; the current implementation focuses on the 512-point FFT correlation primitive associated with the OpenCL/Precise path.
+Important scope boundary: the per-offset Pearson equation and the 23-part / 12-slot aggregation have independent implementations. An adaptive direct/full/tiled CPU cross-product planner is also available. The prepared-feature comparison wrappers do not decode PCM or generate the upstream feature descriptors. This is not yet a full replacement for Similarity's acoustic fingerprints: PCM-to-feature extraction, exact dot-product internals, the exact descriptor-to-band mapping, cache-generation path, and end-to-end score parity remain under investigation. Similarity's Content and Precise methods are distinct; the current implementation focuses on the recovered correlation and comparison stages associated with the analyzed paths.
 
 ## Install
 
@@ -25,6 +26,8 @@ Also see [native-precise-callgraph.md](docs/native-precise-callgraph.md) for add
 
 See [AI_HANDOFF_PRECISE.md](docs/AI_HANDOFF_PRECISE.md) before changing the fingerprint or comparison pipeline. It separates executable observations, official product behavior, engineering inferences, unknowns, and the recommended reverse-engineering sequence.
 
+See [prepared-feature-comparison.md](docs/prepared-feature-comparison.md) for the newly integrated pairwise APIs and their input limitations.
+
 ## Main modules
 
 - src/similarity/audio_correlation.py — direct CPU Pearson correlation baseline.
@@ -35,6 +38,7 @@ See [AI_HANDOFF_PRECISE.md](docs/AI_HANDOFF_PRECISE.md) before changing the fing
 - src/similarity/precise_aggregation.py — recovered Precise 23-part / 12-slot reducers.
 - src/similarity/precise_slot_candidates.py — centered reference-window positive Pearson candidates for each 12-slot descriptor.
 - src/similarity/precise_window_stats.py — rolling mean-like and inverse-standard-deviation-like statistics.
+- src/similarity/precise_prepared_comparison.py — prepared-feature 23-part and bidirectional 12-slot comparison wrappers.
 - src/similarity/buildbarks_bands.py — recovered BuildBarks frequency edges, 2048-bin partition, per-band mean/sample-std statistics, and centered/scaled calculation.
 - src/similarity/kernels/fft_correlation.cl — independent OpenCL C kernels.
 - docs/reverse-engineering-notes.md — binary and algorithm analysis.
@@ -42,9 +46,9 @@ See [AI_HANDOFF_PRECISE.md](docs/AI_HANDOFF_PRECISE.md) before changing the fing
 - docs/native-cross-product-helper.md — CPU-dispatched native dot-product helper analysis.
 - docs/native-dft-cross-correlation.md — recovered target-5 DFT cross-correlation route.
 - docs/native-slot-candidate-math.md — recovered 12-slot centered Pearson candidate formula.
-docs/native-slot-statistics.md — rolling window means and inverse standard deviations.
+- docs/native-slot-statistics.md — rolling window means and inverse standard deviations.
 - docs/native-bark-bands.md — BuildBarks frequency edges, bin ranges, and per-band calculation.
-
+- docs/prepared-feature-comparison.md — integration details and validation scope.
 
 ## GPU validation
 
