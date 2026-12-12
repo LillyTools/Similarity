@@ -459,3 +459,44 @@ scale = sqrt(n/(n-1)) / sample_std
 For values at or below 1e-6, it leaves the sample_std value unchanged. The independent `buildbarks_band_statistics()` implementation and tests preserve this edge behavior. The exact IPP symbol remains unidentified, but the statistical output contract is now established.
 
 Remaining BuildBarks work: follow the twelve mean/scale output buffers through PreciseBuild to establish their exact mapping to the twelve feature descriptors, and recover how the 4096-float cache blocks are generated.
+
+## 5D. Prepared-feature comparison integration (2026-12-12)
+
+The repository now connects the recovered candidate generators and aggregation
+stages through `src/similarity/precise_prepared_comparison.py`.
+
+### 23-part prepared-vector path
+
+`compare_prepared_23_part_features(first, second)` selects the longer input as
+data, the shorter as template, divides both lengths by 23 with integer floor
+division, and calls the recovered Pearson candidate implementation for each
+corresponding contiguous partition. It then invokes
+`precise_23_part_score()`. The returned object exposes the candidate matrix,
+partition lengths, ignored tail lengths, and whether the input arguments were
+reordered.
+
+### Bidirectional 12-slot prepared-feature path
+
+`compare_prepared_12_slot_features(first_slots, second_slots)` accepts either
+a 12-row NumPy matrix or twelve ordered one-dimensional feature vectors for
+each side. It builds the forward and reverse per-slot positive-Pearson
+candidate matrices using the recovered centered reference window and rolling
+statistics, then calls `precise_12_slot_bidirectional_score()`. The native
+window length defaults to 300.
+
+The APIs are exported from the package root. Tests were added in
+`tests/test_precise_prepared_comparison.py`; they cover aligned 23-part
+matches, ignored partition tails, longer/shorter argument ordering, identical
+12-slot descriptors, both accepted input forms, and invalid inputs.
+
+**Validation boundary:** these APIs consume already-prepared feature data.
+They do not decode PCM or implement the upstream spectrum/descriptor builder.
+The two native data layouts remain distinct; their relationship is not
+identified. The descriptor-to-Bark-band pointer mapping is still unproven.
+The added pytest module has not yet been run as part of the full repository
+test suite in a project checkout, and no GitHub Actions status was reported
+for the integration commits.
+
+Next work remains focused on the upstream producer path: resolve
+`CalculateCorrelogram`, `CalculateFFTDeflection`, cache population, and the
+twelve descriptor pointer mapping before attempting a PCM-to-feature builder.
