@@ -370,7 +370,7 @@ Do not spend the next iteration on UI or broad image analysis. Focus only on Pre
 1. Use Ghidra/IDA on the PE32+ x64 executable.
 2. Inspect CodeView/PDB metadata. The referenced PDB path is present, but the PDB itself is not part of the upload.
 3. Find cross-references to the strings/methods `PrecisePrecalculate`, `PreciseBuild`, `BuildBarks`, `CalculateFFTDeflection`, `CalculateSkeleton`, and `CalculatePrecise`.
-4. Read [native-loadsound.md](native-loadsound.md), then trace the source-format metadata, the twelve-row conversion table at `0x140dd7ea0`, the reader callback targets, and the exact LoadSound trim/index policy.
+4. Read [native-loadsound.md](native-loadsound.md), then trace codec-specific decoder selection, fractional-resampler priming/flush details, and the exact LoadSound trim/index policy.
 5. Identify all buffer dimensions and persist those findings in this document with confidence labels.
 
 ### Phase B — use the original application as a black-box oracle
@@ -640,7 +640,7 @@ the native window coefficients are generated through a double-precision
 paired recurrence before float conversion, while the reference evaluates the
 cosine equation directly; the FFT backends may also differ numerically.
 
-For the 4096-point path, Hann framing, magnitude extraction, the complete mathematical BuildBarks temporal descriptor producer, per-slot byte finalization, and the +0x20 bidirectional comparison path are implemented. LoadSound's target rate and four-byte float element contract are now understood to high confidence. Remaining input-side work is the exact decoder/resampler/channel conversion, amplitude scaling, and activity-trim behavior, plus oracle parity.
+For the 4096-point path, Hann framing, magnitude extraction, the complete mathematical BuildBarks temporal descriptor producer, per-slot byte finalization, and the +0x20 bidirectional comparison path are implemented. LoadSound's float32-mono target, source sample formats, channel layouts, mixing coefficients, and integer/fractional resampler callback structure are recovered. Remaining input-side work is codec-specific decoder selection, fractional-resampler priming/flush details, and activity-trim behavior, plus oracle parity.
 
 
 ## 5H. BuildBarks descriptor-to-band mapping (2026-12-12)
@@ -769,14 +769,12 @@ The BuildBarks upper frequency edge of 11025 Hz is exactly the Nyquist edge
 for this stream.
 
 **Still unknown:** which decoder backend is selected for an individual file,
-whether tuple field `1` specifically means mono, channel conversion/downmix,
-resampling filter, absolute amplitude scaling, and the exact activity-dependent
-trim/index rule. The executable does contain decoder class/mapping names and
-backend labels for WMF, MMF, DirectShow, ACM, FLAC, Monkey Audio, Musepack,
-Ogg Vorbis, WavPack, QuickTime, Core Audio, Opus, and TTA; see
-[native-loadsound.md](native-loadsound.md). The LoadSound scan uses absolute
-sample magnitudes, rolling sums, threshold comparisons, and a vector-start
-shift; do not replace it with a guessed generic silence-trimming implementation.
+the fractional resampler's initial previous-sample value and end-of-stream
+flush policy, and the exact activity-dependent trim/index rule. The LoadSound
+scan uses absolute sample magnitudes, rolling sums, threshold comparisons,
+and a vector-start shift; do not replace it with a guessed generic
+silence-trimming implementation. The source-to-mono conversion is recovered
+and implemented separately in `audio_input_conversion.py`.
 
 The independent sample-stream APIs remain float-array references. They do
 not claim to reproduce the proprietary file decoder or resampler.
@@ -815,8 +813,8 @@ The new `tests/test_audio_input_conversion.py` covers PCM scaling, all
 channel layouts, integer-rate conversion, tail handling, strict input widths,
 and invalid inputs. The first CI run at
 `73a5650a9faad5828415089cc56d9490d8bb5139` passed both Python 3.10 and 3.12.
-A later stricter-width run exposed one stale test expecting ValueError rather
-than TypeError for a mismatched source dtype. The expectation was corrected
-in commit `49575083d072b20304e32d89b6a3ac19aae0d82d`; verify the rerun before
-claiming the latest suite is green.
+The subsequent strict-width test initially failed because one pre-existing
+assertion expected ValueError rather than TypeError for a mismatched dtype.
+That expectation was corrected in
+`49575083d072b20304e32d89b6a3ac19aae0d82d`; the rerun is being checked.
 
