@@ -235,17 +235,17 @@ __all__ = [
     "native_scalar_pearson",
     "compare_content_features",
     "native_uint16_sequence_similarity",
+    "utf16le_code_units",
+    "TagTextFields",
+    "TagComparison",
+    "TAG_FIELD_WEIGHTS",
+    "compare_tag_text_fields",
 ]
 
-from .sequence_similarity import native_uint16_sequence_similarity
-
+from .sequence_similarity import native_uint16_sequence_similarity, utf16le_code_units
 from .tag_comparison import (
     TagTextFields,
     TagComparison,
     TAG_FIELD_WEIGHTS,
     compare_tag_text_fields,
 )
-
-__all__ += ["utf16le_code_units"] if "__all__" in globals() else []
-
-from .sequence_similarity import utf16le_code_units
