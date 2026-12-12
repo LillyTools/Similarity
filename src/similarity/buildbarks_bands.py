@@ -164,3 +164,203 @@ def buildbarks_band_statistics(spectrum_bins, *, standard_deviation_epsilon: flo
         else:
             scales[band.index] = sample_std
     return BuildBarksBandStatistics(means, sample_stds, scales)
+
+
+
+BUILDBARKS_INPUT_FRAME_LENGTH = BUILD_BARKS_BIN_COUNT
+BUILDBARKS_FRAMES_PER_SUM = 4
+BUILDBARKS_RING_BUFFER_SLOTS = 5
+BUILDBARKS_MINIMUM_FRAME_COUNT = 8
+
+
+def _validated_buildbarks_frames(magnitude_frames):
+    import numpy as np
+
+    frames = np.asarray(magnitude_frames, dtype=np.float32)
+    if frames.ndim != 2 or frames.shape[1] != BUILD_BARKS_BIN_COUNT:
+        raise ValueError("magnitude_frames must have shape (frame_count, 2048)")
+    if frames.shape[0] < BUILDBARKS_MINIMUM_FRAME_COUNT:
+        raise ValueError(
+            "BuildBarks requires at least 8 magnitude frames "
+            "(16384 flattened float values)"
+        )
+    if not np.isfinite(frames).all():
+        raise ValueError("magnitude_frames must contain only finite values")
+    return np.ascontiguousarray(frames)
+
+
+def buildbarks_temporal_features(magnitude_frames):
+    """Build all twelve raw BuildBarks temporal descriptor sequences.
+
+    The native routine consumes 2048-bin CFFT magnitude frames and requires
+    at least eight frames. It maintains five 2048-float ring-buffer slots.
+
+    Slot 0 starts as the float32 sum of frames 0..3. Slots 1..3 are successive
+    four-frame rolling sums. For each later input frame t, the current slot is
+    updated as previous_sum - frame[t-4] + frame[t]. The new sum is compared
+    against the ring-buffer sum exactly four frame positions earlier.
+
+    For band b and output index k, the mathematical feature is:
+
+        F[b,k] = Pearson(
+            sum(magnitude_frames[k+4 : k+8], axis=0)[band_b],
+            sum(magnitude_frames[k   : k+4], axis=0)[band_b],
+        )
+
+    The native loop produces exactly frame_count - 7 values for each band.
+    The returned matrix has shape (12, frame_count - 7), float32 dtype, and
+    values are not clamped. PreciseBuild subsequently min/max-normalizes and
+    quantizes each descriptor to unsigned bytes.
+    """
+    import numpy as np
+
+    frames = _validated_buildbarks_frames(magnitude_frames)
+    frame_count = int(frames.shape[0])
+
+    rolling = np.zeros(
+        (BUILDBARKS_RING_BUFFER_SLOTS, BUILD_BARKS_BIN_COUNT),
+        dtype=np.float32,
+    )
+    slot_statistics: list[BuildBarksBandStatistics | None] = [
+        None
+    ] * BUILDBARKS_RING_BUFFER_SLOTS
+
+    # Native four-iteration accumulation into ring slot 0.
+    for frame_index in range(BUILDBARKS_FRAMES_PER_SUM):
+        np.add(rolling[0], frames[frame_index], out=rolling[0])
+    slot_statistics[0] = buildbarks_band_statistics(rolling[0])
+
+    # Native warm-up creates sums for windows starting at 1, 2, and 3.
+    for incoming_index in range(4, 7):
+        target_slot = incoming_index - 3
+        previous_slot = target_slot - 1
+        np.subtract(
+            rolling[previous_slot],
+            frames[incoming_index - 4],
+            out=rolling[target_slot],
+        )
+        np.add(
+            rolling[target_slot],
+            frames[incoming_index],
+            out=rolling[target_slot],
+        )
+        slot_statistics[target_slot] = buildbarks_band_statistics(rolling[target_slot])
+
+    output = np.empty(
+        (len(BUILD_BARKS_BANDS), frame_count - 7),
+        dtype=np.float32,
+    )
+
+    # Advance the five-slot ring. Every emitted item compares windows whose
+    # starts differ by exactly four CFFT frame steps.
+    for output_index, incoming_index in enumerate(range(7, frame_count)):
+        current_slot = (incoming_index - 3) % BUILDBARKS_RING_BUFFER_SLOTS
+        previous_rolling_slot = (incoming_index - 4) % BUILDBARKS_RING_BUFFER_SLOTS
+        reference_slot = (incoming_index - 7) % BUILDBARKS_RING_BUFFER_SLOTS
+
+        np.subtract(
+            rolling[previous_rolling_slot],
+            frames[incoming_index - 4],
+            out=rolling[current_slot],
+        )
+        np.add(
+            rolling[current_slot],
+            frames[incoming_index],
+            out=rolling[current_slot],
+        )
+
+        current_statistics = buildbarks_band_statistics(rolling[current_slot])
+        slot_statistics[current_slot] = current_statistics
+        reference_statistics = slot_statistics[reference_slot]
+        if reference_statistics is None:
+            raise RuntimeError("BuildBarks reference slot statistics were not initialized")
+
+        output[:, output_index] = correlate_buildbarks_bands(
+            rolling[current_slot],
+            rolling[reference_slot],
+            current_statistics.means,
+            reference_statistics.means,
+            current_statistics.scales,
+            reference_statistics.scales,
+        )
+
+    return output
+
+
+def finalize_buildbarks_descriptors(raw_descriptors):
+    """Apply PreciseBuild's per-slot min/max normalization and byte packing.
+
+    Each of the twelve descriptor rows is processed independently. If its
+    max-minus-min range exceeds 1e-6, values are normalized to [0,1]. The
+    values are then multiplied by 256, saturated to [0,255], converted using
+    the native cvtps2dq/unsigned-pack path, and stored as uint8. The +0x20
+    comparator later widens these bytes back to float32 integer-valued samples.
+    """
+    import numpy as np
+
+    values = np.asarray(raw_descriptors, dtype=np.float32)
+    if values.ndim != 2 or values.shape[0] != len(BUILD_BARKS_BANDS):
+        raise ValueError("raw_descriptors must have shape (12, descriptor_length)")
+    if values.shape[1] == 0:
+        raise ValueError("raw_descriptors must contain at least one value per slot")
+    if not np.isfinite(values).all():
+        raise ValueError("raw_descriptors must contain only finite values")
+
+    normalized = np.ascontiguousarray(values).copy()
+    epsilon = np.float32(1e-6)
+    for slot_index in range(len(BUILD_BARKS_BANDS)):
+        row = normalized[slot_index]
+        minimum = np.float32(np.min(row))
+        maximum = np.float32(np.max(row))
+        spread = np.float32(maximum - minimum)
+        if spread > epsilon:
+            np.subtract(row, minimum, out=row)
+            reciprocal = np.float32(np.float32(1.0) / spread)
+            np.multiply(row, reciprocal, out=row)
+
+    scaled = np.multiply(normalized, np.float32(256.0), dtype=np.float32)
+    np.minimum(scaled, np.float32(255.0), out=scaled)
+    np.maximum(scaled, np.float32(0.0), out=scaled)
+    return np.rint(scaled).astype(np.uint8)
+
+
+def prepare_buildbarks_feature_slots(magnitude_frames):
+    """Return twelve widened float32 descriptor arrays ready for +0x20."""
+    raw = buildbarks_temporal_features(magnitude_frames)
+    quantized = finalize_buildbarks_descriptors(raw)
+    widened = quantized.astype(np.float32)
+    return tuple(np.ascontiguousarray(widened[index]) for index in range(12))
+
+
+def prepare_buildbarks_feature_slots_from_samples(decoded_samples):
+    """Prepare +0x20 descriptor slots from already-decoded mono float samples.
+
+    The 4096-point/2048-hop Hann-windowed NumPy FFT reference is followed by
+    CFFT magnitude extraction, BuildBarks rolling four-frame band correlation,
+    and PreciseBuild's per-descriptor byte finalization.
+
+    File decoding, channel downmix, sample-rate conversion, level normalization,
+    and vendor FFT bitwise parity remain outside this reference function.
+    """
+    from .fft_magnitude import precise_build_magnitude_frames_from_samples
+
+    magnitude_frames = precise_build_magnitude_frames_from_samples(decoded_samples)
+    return prepare_buildbarks_feature_slots(magnitude_frames)
+
+
+def compare_buildbarks_spectrum_frames(first_magnitude_frames, second_magnitude_frames):
+    """Compare two 4096-point magnitude-frame streams through the +0x20 path."""
+    from .precise_prepared_comparison import compare_prepared_12_slot_features
+
+    first_slots = prepare_buildbarks_feature_slots(first_magnitude_frames)
+    second_slots = prepare_buildbarks_feature_slots(second_magnitude_frames)
+    return compare_prepared_12_slot_features(first_slots, second_slots)
+
+
+def compare_buildbarks_sample_streams(first_samples, second_samples):
+    """Compare two already-decoded mono sample streams through PreciseBuild."""
+    from .fft_magnitude import precise_build_magnitude_frames_from_samples
+
+    first_frames = precise_build_magnitude_frames_from_samples(first_samples)
+    second_frames = precise_build_magnitude_frames_from_samples(second_samples)
+    return compare_buildbarks_spectrum_frames(first_frames, second_frames)
