@@ -35,6 +35,8 @@ See [prepared-feature-comparison.md](docs/prepared-feature-comparison.md) for th
 - src/similarity/fft_deflection.py — recovered 4096/4096 CFFT temporal spectrum buckets, frequency-bin weighting, and ten adjacent-segment Pearson values.
 - src/similarity/skeleton_features.py — recovered 100 fixed-width waveform moment buckets and the native 1/(2n) scalar formula.
 - src/similarity/content_comparison.py — native scalar Pearson edge cases and the 0.6/0.2/0.2 spectrum/Skeleton/Deflection weighted-RMS score.
+- src/similarity/sequence_similarity.py — UTF-16 contiguous-substring occurrence similarity for native Tags comparisons.
+- src/similarity/tag_comparison.py — four-field Tags score with mutual field swapping, missing-field fallback, and active weights.
 - src/similarity/native_pearson.py — recovered Pearson formula plus correlate_pearson_candidates_auto().
 - src/similarity/fft_correlation.py — 512-point block FFT, full DFT, tiled overlap-save DFT and target-5-inspired route planner.
 - src/similarity/opencl_audio.py — direct-parallel OpenCL baseline.
@@ -50,6 +52,7 @@ See [prepared-feature-comparison.md](docs/prepared-feature-comparison.md) for th
 - tests/test_fft_deflection.py — CalculateFFTDeflection's temporal segment, weighted spectrum, threshold, and sample-stream regression tests.
 - tests/test_skeleton_features.py — CalculateSkeleton's fixed bucket width, partial bucket, scaling formula, and input-boundary tests.
 - tests/test_content_comparison.py — CompareFile's three Pearson components, degenerate variance cases, weights, and validation.
+- tests/test_sequence_similarity.py and tests/test_tag_comparison.py — UTF-16 substring matching, four-field Tags behavior, and edge cases.
 - src/similarity/kernels/fft_correlation.cl — independent OpenCL C kernels.
 - docs/reverse-engineering-notes.md — binary and algorithm analysis.
 - docs/native-correlatepearson-math.md — recovered CorrelatePearson formula and evidence.
@@ -62,6 +65,7 @@ See [prepared-feature-comparison.md](docs/prepared-feature-comparison.md) for th
 - docs/native-correlogram.md — recovered 23-band correlogram, CFFT magnitude handoff, and byte-quantization finalizer.
 - docs/native-loadsound.md — LoadSound source-format table, mono/stereo/5.1/7.1 conversion coefficients, integer/fractional resampling callbacks, activity-start scan, decoder IDs/defaults, and remaining codec-selection unknowns.
 - docs/native-content-comparison.md — native CompareFile three-feature layout, scalar Pearson edge cases, and weighted score.
+- docs/native-tag-comparison.md — native Tags string layout, UTF-16 substring similarity, and four-field aggregation.
 - docs/native-precise-callgraph.md — function-by-function Precise call graph, including CalculateFFTDeflection and the mapped PrecisePrecalculate array contract.
 
 ## GPU validation
