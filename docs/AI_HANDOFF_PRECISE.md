@@ -307,7 +307,7 @@ Still unresolved:
 - Native DFT backend identity and exact interpretation of plan fields.
 - Exact native tiled chunk advance, padding, overlap and tail handling.
 - Exact upstream candidate transform in the twelve-slot path and the semantic mapping of twelve descriptors.
-- Codec-specific decoder selection, fractional-resampler edge/flush behavior, LoadSound activity-trim policy, vendor FFT/IPP numerical parity, and end-to-end Precise score parity. Source PCM conversion, mono downmix coefficients, float32 mono output, and integer/fractional resampler callback structures are now recovered.
+- Codec-specific decoder selection, fractional-resampler priming/flush behavior, LoadSound activity-trim policy, vendor FFT/IPP numerical parity, and end-to-end Precise score parity. Source PCM conversion, mono downmix coefficients, float32 mono output, and integer/fractional resampler callback structures are now recovered.
 - Actual OpenCL device execution and performance.
 
 Do not infer that the native FFT backend is a named third-party library. The twelve BuildBarks descriptor slots are confirmed to map to the twelve bands in ascending frequency order.
@@ -458,7 +458,7 @@ scale = sqrt(n/(n-1)) / sample_std
 
 For values at or below 1e-6, it leaves the sample_std value unchanged. The independent `buildbarks_band_statistics()` implementation and tests preserve this edge behavior. The exact IPP symbol remains unidentified, but the statistical output contract is now established.
 
-The temporal BuildBarks producer and PreciseBuild byte finalization are now implemented. LoadSound's 22050 target rate for the PreciseBuild input stream and four-byte float samples are established to high confidence; exact codec decoding, resampler kernel, channel conversion, amplitude scaling, activity-trim policy, and vendor FFT/IPP numerical parity remain open.
+The temporal BuildBarks producer and PreciseBuild byte finalization are now implemented. LoadSound's source PCM formats, mono/stereo/5.1/7.1 downmix coefficients, float32 mono output, and integer/fractional resampling callback structures are recovered. Codec-specific decoder selection, fractional callback edge handling, activity-trim policy, and vendor FFT/IPP numerical parity remain open.
 
 ## 5D. Prepared-feature comparison integration (2026-12-12)
 
@@ -497,7 +497,7 @@ The added pytest module has not yet been run as part of the full repository
 test suite in a project checkout, and no GitHub Actions status was reported
 for the integration commits.
 
-LoadSound's target-rate and sample-element contract are now analyzed in [native-loadsound.md](native-loadsound.md). Next work should identify the conversion-table/callback implementations and prove channel conversion and activity trimming, compare the independent NumPy FFT and float32 band calculations against controlled oracle scores from the original application, and continue the separate `CalculateFFTDeflection` path.
+The LoadSound conversion table, channel-mixing coefficients, and rate-conversion callback structure are now analyzed in [native-loadsound.md](native-loadsound.md). Next work should identify codec-specific decoder selection, verify fractional-resampler priming/flush behavior and activity trimming, compare independent FFT/feature values against controlled oracle scores, and continue the separate `CalculateFFTDeflection` path.
 
 
 ## 5E. CalculateCorrelogram output finalizer and byte representation (2026-12-12)
@@ -812,11 +812,11 @@ The independent reference module is
   averaging path.
 
 The new `tests/test_audio_input_conversion.py` covers PCM scaling, all
-channel layouts, integer-rate conversion, tail handling, and invalid inputs.
-The GitHub Actions run triggered by commit
-`73a5650a9faad5828415089cc56d9490d8bb5139` completed successfully on both
-Python 3.10 and 3.12. The subsequent strict input-width validation and tests
-were added in commits
-`658a86dd45a4fbc1da9054328346067afcdf29c2` and
-`2bbbee0abdce02ec19d230f28e83f114b4de745d`; their new CI run is pending
-verification.
+channel layouts, integer-rate conversion, tail handling, strict input widths,
+and invalid inputs. The first CI run at
+`73a5650a9faad5828415089cc56d9490d8bb5139` passed both Python 3.10 and 3.12.
+A later stricter-width run exposed one stale test expecting ValueError rather
+than TypeError for a mismatched source dtype. The expectation was corrected
+in commit `49575083d072b20304e32d89b6a3ac19aae0d82d`; verify the rerun before
+claiming the latest suite is green.
+
