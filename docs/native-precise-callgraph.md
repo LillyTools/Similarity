@@ -33,7 +33,7 @@ Confidence labels:
 | `CAudioComparer::CalculateSkeleton` | `0x1408fe310–0x1408fe5fb` | 747 B | Produces 100 fixed-width waveform moment values using the native 1/(2n) scaling formula. |
 | `CAudioComparer::InnerPrepareFile` | `0x1408fe600–0x1408ffd80` | 6,016 B | Calls audio loading and feature preparation stages. |
 | `CAudioComparer::PrepareFile` | `0x1408ffe20–0x14090028d` | 1,133 B | Higher-level per-file preparation wrapper. |
-| `CAudioComparer::CompareFile` | `0x1409003b0–0x1409014a5` | 4,341 B | Pairwise comparison dispatcher. |
+| `CAudioComparer::CompareFile` | `0x1409003b0–0x1409014a5` | 4,341 B | Pairwise dispatcher; calls `0x1409073d0` for the 0.6/0.2/0.2 global/Skeleton/Deflection score. |
 | `CAudioComparer::BlockCL` | `0x140903690–0x1409039fb` | — | OpenCL block operation. |
 | `CAudioComparer::ProcessCL` | `0x140903a00–0x14090421e` | — | OpenCL processing coordinator. |
 | `CAudioComparer::CalculateCorrelogram` | `0x140905410–0x140905998` | 1,416 B | Runs 2048-point CFFT frames at 1024-float hop, removes DC, and creates 23 bandwise adjacent-frame correlations. |
@@ -104,7 +104,60 @@ The native routine writes each completed bucket value to the corresponding outpu
 
 Because the LoadSound variant A stream passed through this call is 22050 samples/s, the 661500-sample cap corresponds to 30 seconds for this path.
 
-**Interpretation boundary:** the output is a 100-element time-indexed moment descriptor. The exact intended acoustic meaning of this nonstandard scaling and its later consumer are not yet established. Do not label it as ordinary standard deviation.
+**Interpretation boundary:** the output is a 100-element time-indexed waveform-moment descriptor. It is consumed by helper `0x1409073d0` in the three-component CompareFile score, where it contributes a 0.2-weighted squared Pearson term. Do not label it as ordinary standard deviation.
+
+## 3A. CompareFile three-component feature score
+
+Helper: `0x1409073d0`, called from `CAudioComparer::CompareFile` when
+comparison flag bit `0x2` is set.
+
+The per-file feature object populated by `InnerPrepareFile` has three
+relevant vectors:
+
+| Offset | Producer | Length |
+|---:|---|---:|
+| `+0x08` | `CalculateSkeleton` | 100 float32 |
+| `+0x20` | `CalculateFFTDeflection` | 10 float32 |
+| `+0x38` | `CalculateFFTDeflection` | 2048 float32 |
+
+The helper requires both outer objects to have a feature pointer at `+0x18`.
+It additionally verifies that both `+0x38` vectors are exactly 2048 float32
+values (0x2000 bytes). It then calls scalar Pearson helper
+`0x1408fbae0` for each of the three same-offset vectors. For the 100 and
+10-value vectors, the length is taken from the first object's descriptor;
+the native code assumes the corresponding other-side vector has enough
+elements. The independent API validates both lengths explicitly.
+
+The scalar Pearson helper uses:
+
+```text
+numerator = n*dot(x,y) - sum(x)*sum(y)
+var_x = max(n*sum(x*x) - sum(x)^2, 0)
+var_y = max(n*sum(y*y) - sum(y)^2, 0)
+r = numerator / (sqrt(var_x)*sqrt(var_y))
+```
+
+Its observed degenerate cases are unusual and important: both variance terms
+zero returns 1.0; exactly one zero variance returns 0.0. Otherwise invalid
+results are sanitized and the coefficient is clamped to [-1,1]. The caller
+applies a sign-bit-clearing mask (absolute value) to every component.
+
+With `r_g`, `r_s`, and `r_d` being the absolute correlations for the
+global spectrum, Skeleton, and Deflection, the native float32 operations are:
+
+```text
+score = min(1, sqrt(
+    0.6*r_g*r_g + 0.2*r_s*r_s + 0.2*r_d*r_d
+))
+```
+
+The weights are float32 0.6000000238418579 at
+`0x140d7b72c` and float32 0.20000000298023224 at
+`0x140d7b6f8`. This is a weighted root-mean-square of absolute correlations,
+not an arithmetic weighted average. The independent implementation is
+`compare_content_features()` in
+`src/similarity/content_comparison.py`; full evidence and validation
+boundaries are in [native-content-comparison.md](native-content-comparison.md).
 
 ## 4. PreciseBuild and BuildBarks
 
@@ -569,7 +622,7 @@ Prioritize work in this order:
 
 The latest native disassembly establishes:
 
-- `CalculateSkeleton` returns exactly 100 fixed-width bucket values, capped at 661,500 samples. Its recovered formula is `sqrt(max(0, Q/(2n) - (S/(2n))^2))`, not textbook population standard deviation.
+- `CalculateSkeleton` returns exactly 100 fixed-width bucket values, capped at 661,500 samples. Its recovered formula is `sqrt(max(0, Q/(2n) - (S/(2n))^2))`, not textbook population standard deviation; these values feed the 0.2-weighted term in the CompareFile three-feature score.
 - `PreciseBuild` calls `BuildBarks` and post-processes twelve descriptor slots.
 - `CalculatePrecise` supports two alternate feature-data layouts, distinguished by object pointers at offsets `+0x28` and `+0x20`.
 - The `+0x28` path uses a 23-part `CorrelatePearson` helper. Each call constructs shifted-alignment vectors, applies a division/sanitizing/clamping pipeline, and writes outputs through buffers; a recovered final formula then combines helper scalar A and mean B.
