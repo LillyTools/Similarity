@@ -60,3 +60,11 @@ The OpenCL implementation runs FFT correlation and score normalization on the se
 The 512-point block step becomes small when the template approaches 512 samples. FFT is not guaranteed to be faster for every template length. Benchmark the real feature-vector lengths and compare against the direct-correlation backend.
 
 The OpenCL kernel is independently authored and uses a conventional radix-2 decimation-in-time FFT. It is mathematically equivalent to the observed correlation primitive, but is not a line-by-line copy of the application's embedded radix-2 DIF/DIT kernel.
+
+
+## Tests
+
+The GitHub Actions workflow at
+`.github/workflows/python-tests.yml` runs the complete pytest suite on
+Python 3.10 and 3.12 for pushes and pull requests. The BuildBarks sample-stream
+pipeline and both Precise comparison branches are included in this suite.
