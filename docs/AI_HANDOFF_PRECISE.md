@@ -1149,9 +1149,24 @@ Tests in `tests/test_precise_precalculate.py` cover unsigned-byte widening,
 rolling mean/inverse-standard-deviation arrays, validation, and parity against
 the existing prepared-feature comparison API.
 
-The code CI run for commit
-`93f6f4868bd58beb569169ffa4ebad711662db72` completed successfully with
-Python 3.10 and 3.12; the package-root export commit
-`337067fca77252d583c86cbdd2add4554e953f0b` has a separate CI run to verify.
-This verifies reference behavior, not bit-identical SIMD/IPP results or
-original-application end-to-end parity.
+The BuildBarks module now exposes an explicit bridge into this native
+preparation stage:
+
+- `prepare_buildbarks_precalculated_slots()` generates BuildBarks descriptors,
+  including the native byte finalization, then invokes PrecisePrecalculate.
+- `compare_buildbarks_precalculated_spectrum_frames()` compares magnitude
+  frame arrays through this preparation and the bidirectional slot reducer.
+- `compare_buildbarks_precalculated_sample_streams()` starts from already
+  decoded mono samples and includes the 4096/2048 CFFT reference stage.
+
+The integration test intentionally compares against the **finalized and
+widened byte descriptors** (`prepare_buildbarks_feature_slots()`), not the
+raw pre-quantization Pearson time series. PrecisePrecalculate consumes the
+per-file byte feature vectors, not BuildBarks' pre-finalization floats.
+
+The latest GitHub Actions run
+https://github.com/LillyTools/Similarity/actions/runs/48956755443 completed
+successfully: Python 3.10 **203 passed**, Python 3.12 **203 passed**. This
+verifies the independent reference and the BuildBarks-to-PrecisePrecalculate
+integration, not bit-identical SIMD/IPP results or original-application
+end-to-end parity.
