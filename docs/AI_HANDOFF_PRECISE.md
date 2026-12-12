@@ -746,38 +746,32 @@ final score parity against Similarity.exe.
 
 ## 5K. LoadSound target-rate and PCM input contract (2026-12-12)
 
-The LoadSound variants were traced through their setup and streaming reader
-helpers. See [native-loadsound.md](native-loadsound.md) for the full
-instruction-level evidence.
+The LoadSound variants were traced through their setup, conversion table, and
+streaming reader callbacks. See [native-loadsound.md](native-loadsound.md)
+for the instruction-level evidence.
 
 - Variant A (`0x1408f1c90`) passes `{3, 1, 22050}` to
   `0x1408b4a40`, is called at `0x1408ff12b`, and supplies the stream later
   passed to `PreciseBuild`.
 - Variant B (`0x1408f2210`) passes `{3, 1, 16000}` and is called separately
   at `0x1408ff6a3`.
-- The context initializer reads a source-format field, divides it by the
-  requested rate, and stores the resulting floating-point ratio. The reader
-  uses that ratio to calculate source read sizes and invokes a stream callback.
-- The LoadSound routines use sample-count windows matching the requested
-  rates: 22050/11025 and 16000/8000.
-- Output vector lengths and read byte counts are handled in four-byte
-  elements, and the downstream CFFT consumes float samples.
+- The 12-row table maps source signed-int8, signed-int16, and float32 samples
+  with 1/2/6/8 channels to target float32 mono.
+- The source-channel callbacks implement the observed mono/stereo/5.1/7.1
+  normalization and downmix weights.
+- Exact integer-rate ratios use group averaging; fractional ratios use a
+  phase-tracked weighted average between adjacent converted samples.
+- The stream passed to PreciseBuild is float32 mono at 22050 samples/s.
 
-**Conclusion [high-confidence interpretation]:** the stream entering the
-PreciseBuild route is 22050 samples/s and uses 32-bit float sample elements.
-The BuildBarks upper frequency edge of 11025 Hz is exactly the Nyquist edge
-for this stream.
-
-**Still unknown:** which decoder backend is selected for an individual file,
-the fractional resampler's initial previous-sample value and end-of-stream
-flush policy, and the exact activity-dependent trim/index rule. The LoadSound
+**Still unknown:** the decoder backend selected for each file, the initial
+previous-sample state and end-of-stream flush policy for fractional-rate
+conversion, and the exact activity-dependent trim/index rule. The LoadSound
 scan uses absolute sample magnitudes, rolling sums, threshold comparisons,
 and a vector-start shift; do not replace it with a guessed generic
-silence-trimming implementation. The source-to-mono conversion is recovered
-and implemented separately in `audio_input_conversion.py`.
+silence-trimming implementation.
 
 The independent sample-stream APIs remain float-array references. They do
-not claim to reproduce the proprietary file decoder or resampler.
+not claim to reproduce proprietary file decoding or the complete resampler.
 
 
 ## 5L. LoadSound PCM conversion and resampling callbacks (2026-12-12)
@@ -813,8 +807,10 @@ The new `tests/test_audio_input_conversion.py` covers PCM scaling, all
 channel layouts, integer-rate conversion, tail handling, strict input widths,
 and invalid inputs. The first CI run at
 `73a5650a9faad5828415089cc56d9490d8bb5139` passed both Python 3.10 and 3.12.
-The subsequent strict-width test initially failed because one pre-existing
-assertion expected ValueError rather than TypeError for a mismatched dtype.
-That expectation was corrected in
-`49575083d072b20304e32d89b6a3ac19aae0d82d`; the rerun is being checked.
+The subsequent strict-width test initially failed because one assertion
+expected ValueError rather than TypeError for a mismatched dtype. That
+expectation was corrected in
+`49575083d072b20304e32d89b6a3ac19aae0d82d`. The rerun at
+https://github.com/LillyTools/Similarity/actions/runs/48952466219 completed
+successfully: Python 3.10 **149 passed**, Python 3.12 **149 passed**.
 
