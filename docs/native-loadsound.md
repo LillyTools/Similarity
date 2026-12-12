@@ -278,6 +278,45 @@ the behavior when a decoder is unavailable. The `CAudioDecoder::Open`
 control flow and `CDecoderLink::Mapping` lookup were located, but the full
 selection policy is not yet established.
 
+### Decoder-open process protocol
+
+The main executable's decoder selection boundary is now traced more
+precisely:
+
+- `CDecoderLink::Reinit` reaches `CProcessLink::Reinit` at
+  `0x1408bea20` when the process link is not initialized.
+- That routine builds a unique named-pipe endpoint from the embedded
+  template `\\\\.\\pipe\\similarity%S%08x%08x`, creates the pipe,
+  obtains the current executable path, and constructs a companion executable
+  path by appending `_log.exe` to the application basename. It then calls
+  `CreateProcessW` with handle inheritance enabled.
+- The `CProcessLink` object stores the child process handle. The decoder
+  command path uses that process handle with `DuplicateHandle` and a
+  shared-memory mapping, so the decoder command channel is connected to this
+  companion process. The names `CProcessLink::ProcessLog`, `Read`, and
+  `Write` also occur in the binary. The suffix `_log.exe` alone does not
+  establish that the process is only a logger; the same process-link object
+  carries the decoder protocol.
+- `CAudioDecoder::Open` writes command ID `2` into the shared command
+  buffer, serializes the input item/path data, and calls
+  `CDecoderLink::ReadCmd` (`0x1408bc220`). The response includes a decoder
+  ID. The caller checks the response and passes that ID to
+  `CDecoderLink::Mapping` (`0x1408b8620`), which retrieves the corresponding
+  registry record. Mapping itself does not choose the decoder.
+- `ReadCmd` creates/maps shared memory as needed, duplicates the mapping
+  handle into the companion process, and exchanges protocol messages through
+  the process link. Its read loop also recognizes protocol message type
+  `0x0f`.
+
+**Conclusion:** the main executable contains the decoder registry/defaults
+and the client side of the open protocol, but the actual backend decision is
+returned by the companion process. The supplied main executable does not
+contain enough of that companion's implementation to prove the precise
+extension matching, backend priority, failed-open fallback order, or codec
+module-loading behavior. Do not infer those rules from the order of the
+twelve default records.
+
+
 ## 6. LoadSound activity scan and start selection
 
 After conversion/rate conversion, each LoadSound variant calculates the
