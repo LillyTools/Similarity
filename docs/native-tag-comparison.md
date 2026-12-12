@@ -190,7 +190,7 @@ wide-string fields:
   `+0x08`. The function scans backwards for the final Windows backslash
   (byte `0x5c`), then scans for the final dot (byte `0x2e`) only when it
   lies within the basename. It stores the basename without the final
-  extension. For example, `C:\\Music\\Song.live.flac` becomes
+  extension. For example, `C:\Music\Song.live.flac` becomes
   `Song.live`.
 - Inner `+0x28`: copied unchanged from source record `+0x28`.
 - Inner `+0x48`: copied unchanged from source record `+0x48`.
