@@ -983,7 +983,11 @@ The independent implementation is `src/similarity/fft_deflection.py`:
 
 The reference follows the visible float32 accumulation and weighting order,
 but its scalar Pearson reduction and NumPy FFT are independently implemented.
-It is not claimed to be bit-identical to the vendor FFT/IPP backend. The
-GitHub Actions run for the latest implementation should be recorded only
-after the current test run completes.
+It is not claimed to be bit-identical to the vendor FFT/IPP backend.
+
+The GitHub Actions run at
+https://github.com/LillyTools/Similarity/actions/runs/48955356592 completed
+successfully for the implementation commit: Python 3.10 **169 passed** and
+Python 3.12 **169 passed**. This verifies the mathematical reference and its
+regression tests, not native FFT bit parity or original-app final-score parity.
 
