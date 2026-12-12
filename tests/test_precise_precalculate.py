@@ -134,3 +134,44 @@ def test_precalculated_comparison_requires_matching_window_lengths():
     second = prepare_precise_precalculate_slots(_sample_byte_slots(length=310), window_length=299)
     with pytest.raises(ValueError):
         compare_precise_precalculated_slots(first, second)
+
+
+
+def test_buildbarks_pipeline_has_explicit_precalculate_adapter():
+    from similarity.buildbarks_bands import (
+        buildbarks_temporal_features,
+        compare_buildbarks_precalculated_spectrum_frames,
+        prepare_buildbarks_precalculated_slots,
+    )
+    from similarity.precise_prepared_comparison import compare_prepared_12_slot_features
+
+    rng = np.random.default_rng(9914)
+    first_frames = rng.random((307, 2048), dtype=np.float32)
+    second_frames = rng.random((302, 2048), dtype=np.float32)
+
+    first_prepared = prepare_buildbarks_precalculated_slots(first_frames)
+    second_prepared = prepare_buildbarks_precalculated_slots(second_frames)
+    assert first_prepared.slot_count == 12
+    assert second_prepared.slot_count == 12
+    assert all(slot.dtype == np.float32 for slot in first_prepared.feature_vectors)
+
+    actual = compare_buildbarks_precalculated_spectrum_frames(
+        first_frames, second_frames
+    )
+    first_slots = buildbarks_temporal_features(first_frames)
+    second_slots = buildbarks_temporal_features(second_frames)
+    expected = compare_prepared_12_slot_features(first_slots, second_slots)
+    assert actual.score == pytest.approx(expected.score, abs=2e-6)
+
+
+def test_buildbarks_precalculate_adapter_respects_custom_window():
+    from similarity.buildbarks_bands import prepare_buildbarks_precalculated_slots
+
+    frames = np.random.default_rng(9915).random((315, 2048), dtype=np.float32)
+    prepared = prepare_buildbarks_precalculated_slots(
+        frames, window_length=250
+    )
+    assert prepared.window_length == 250
+    assert prepared.statistics[0].window_mean.size == (
+        prepared.feature_vectors[0].size - 250 + 1
+    )
