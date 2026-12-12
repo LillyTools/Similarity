@@ -12,13 +12,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from .audio_input_conversion import (
-    LOADSOUND_SOURCE_CHANNEL_COUNTS,
-    convert_pcm_frames_to_mono_float32,
-    downsample_integer_rate_ratio,
-    loadsound_activity_start_offset,
-    resample_fractional_rate_ratio,
-)
+from .audio_input_conversion import prepare_loadsound_pcm_stream
 from .content_comparison import ContentComparison, compare_content_features
 from .fft_deflection import (
     FFT_DEFLECTION_MAX_INPUT_SAMPLES,
@@ -89,45 +83,15 @@ def prepare_content_features_from_pcm(
     feature producers in the analyzed executable. This reference is suitable
     for formula/structure testing but not bit-identical decoder or IPP parity.
     """
-    source_rate = _validate_sample_rate(source_sample_rate, "source_sample_rate")
-    target_rate = _validate_sample_rate(target_sample_rate, "target_sample_rate")
-
-    converted = convert_pcm_frames_to_mono_float32(
+    stream = prepare_loadsound_pcm_stream(
         pcm_samples,
         sample_format_code=sample_format_code,
         channel_layout_code=channel_layout_code,
+        source_sample_rate=source_sample_rate,
+        target_sample_rate=target_sample_rate,
+        apply_activity_scan=True,
     )
-    channels = LOADSOUND_SOURCE_CHANNEL_COUNTS[int(channel_layout_code)]
-
-    raw = np.asarray(pcm_samples)
-    if raw.ndim == 1:
-        if raw.size % channels:
-            raise ValueError("interleaved PCM sample count must be divisible by channel count")
-        source_frame_count = int(raw.size // channels)
-    else:
-        source_frame_count = int(raw.shape[0])
-
-    _, remainder = divmod(source_rate, target_rate)
-    if remainder == 0:
-        mono = downsample_integer_rate_ratio(
-            converted,
-            source_sample_rate=source_rate,
-            target_sample_rate=target_rate,
-        )
-    else:
-        mono = resample_fractional_rate_ratio(
-            converted,
-            source_sample_rate=source_rate,
-            target_sample_rate=target_rate,
-        )
-
-    mono = np.ascontiguousarray(mono, dtype=np.float32)
-    converted_count = int(mono.size)
-    start_offset = loadsound_activity_start_offset(
-        mono,
-        target_sample_rate=target_rate,
-    )
-    trimmed = np.ascontiguousarray(mono[start_offset:], dtype=np.float32)
+    trimmed = stream.samples
 
     # Both native Content feature producers require one complete 4096-sample
     # frame and cap their feature source at the same 661500-sample boundary.
@@ -143,11 +107,11 @@ def prepare_content_features_from_pcm(
         global_spectrum=deflection.weighted_average_spectrum,
         skeleton=skeleton.values,
         deflection=deflection.adjacent_segment_correlations,
-        source_sample_count=source_frame_count,
-        converted_sample_count=converted_count,
-        activity_start_offset=int(start_offset),
+        source_sample_count=stream.source_frame_count,
+        converted_sample_count=stream.converted_sample_count,
+        activity_start_offset=stream.activity_start_offset,
         processed_sample_count=processed_count,
-        target_sample_rate=target_rate,
+        target_sample_rate=stream.target_sample_rate,
         fft_frame_count=deflection.frame_count,
     )
 
