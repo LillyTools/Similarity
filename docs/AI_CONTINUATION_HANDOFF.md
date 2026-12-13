@@ -60,9 +60,9 @@ Commands 2–12 are now mapped at the service-operation level. Commands 6–9 ar
 Current remaining work is narrower:
 
 1. Continue tracing the **codec-owned 12-byte Open payload**. Its output pointer is now traced to each codec's virtual Open method; APE, FLAC, MPC, Opus and TTA write different forms. Determine the semantic names/units and locate later parent-side consumers.
-2. Compare all decoder GetInfo writers against the confirmed APE convention: Title at +0x0c, Artist at +0x20c, Album at +0x40c. Check generic Windows decoders separately.
-3. Identify the exact command 13 two-string operation and command 14 single-string/boolean predicate contract without guessing names.
-4. Verify the four-DWORD descriptor returned by image command 9 and its shared-memory buffer layout.
+2. Trace parent-side consumers of command 13 and 14 and identify the producer meaning of their 0x18-byte records.
+3. Verify image command 9 descriptor consumption on the parent; child-side descriptor layout and shared-memory allocation are now documented.
+4. Compare all decoder GetInfo writers against the confirmed APE convention: Title at +0x0c, Artist at +0x20c, Album at +0x40c. Check generic Windows decoders separately. Child-side layout is now width, height, 64-byte-aligned stride, constant 1; pixel data is in shared memory. The last field's semantics and the parent-side pixel interpretation remain unconfirmed.
 5. Characterize the precise TagLib/WMF attempt and fallback policy for command 12 across file types.
 6. Check codec-specific Open return values and wildcard fallback coverage across the remaining generic decoders.
 7. Check the actual deployed `Similarity_log.exe` path/version. The uploaded `Decoder.exe` is internally version 2.5.0; do not rename it or assume exact release compatibility.
