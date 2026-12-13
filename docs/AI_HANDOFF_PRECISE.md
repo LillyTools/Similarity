@@ -1587,3 +1587,39 @@ For APE, it contains Title, Artist and Album text slots and is not read by
 the LoadSound converter. See the corrected [native-loadsound.md](native-loadsound.md)
 and [native-decoder-companion.md](native-decoder-companion.md).
 
+
+
+## 5AF. DirectShow shares the WMF source-format descriptor parser (2026-12-13)
+
+DirectShow Open at `0x415930` reaches a media-type branch where it passes
+its output pointer (third Open argument, `[ebp+0x10]`) to the same helper
+`0x41f6c0` at callsite `0x415fe2`. This is the function already mapped
+from WMF Open at `0x41f890`. The helper writes sample format, channel
+layout and sample rate as the three DWORDs described in
+[native-loadsound.md](native-loadsound.md).
+
+This independently confirms that the 12-byte tuple is a reusable decoded
+source-format descriptor consumed by the parent's LoadSound conversion
+initializer, not an APE/FLAC-only private convention.
+
+### Specific generic-backend retry branches
+
+The global manager advances to the next matching registration only when a
+decoder returns `-2`. The following backend-specific branches were observed:
+
+- DirectShow `0x415be3`: when Open flag bit 0 is set and helper
+  `0x416970` reports a matching media-type condition, the candidate is
+  destroyed and `-2` is returned. The helper compares a set of 12-byte
+  GUID/signature records; its higher-level rationale is not named.
+- WMF `0x41faf7`: when flag bit 0 is set and a 12-byte media-type value
+  matches the static signature at `0x52e3b4`, the active media-type object
+  is released and `-2` is returned.
+- MMF `0x41b4a9`: a particular `0x41a2f0` call returns HRESULT
+  `0x80040002`; only that HRESULT branch returns `-2`. Other failed
+  HRESULTs take the ordinary error path.
+
+These observations refine, but do not change, the manager contract:
+`-2` means "candidate declined; continue search". It is not a universal
+fallback-on-any-error rule. ACM and ZIP Open still need a complete audit of
+their output descriptor and retry behavior.
+
