@@ -1547,3 +1547,43 @@ Handler `0x409d75` reads one string and an output-byte pointer, zero-initializes
 
 The next investigation is the parent-side callers and consumers of these command results, then the producer mapping of the 0x18-byte record fields.
 
+
+
+## 5AE. Corrected LoadSound descriptor provenance: Open response, not GetInfo (2026-12-13)
+
+A previous paragraph in `native-loadsound.md` incorrectly described the
+three converter input fields as part of the command-4 GetInfo response. The
+actual call/data flow is now verified from the parent disassembly:
+
+- Command 2 `CAudioDecoder::Open` stores the codec's 12-byte output at
+  decoder-object offsets `+0x08..+0x13`.
+- In `InnerPrepareFile`, the independent command-4 GetInfo request occurs
+  at `0x1408feac6` and writes a separate `0x60c)-byte local metadata
+  buffer.
+- The same preparation routine then calls LoadSound at `0x1408ff12b),
+  passing the decoder object pointer as RCX.
+- LoadSound `0x1408f1c90` preserves that pointer in its local context and
+  calls converter initializer `0x1408b4a40`.
+- The initializer loads the decoder pointer from the context, reads the
+  QWORD at decoder-object `+0x08` (source sample-format and channel-layout
+  DWORDs), and the DWORD at `+0x10` (source sample rate).
+
+Thus the conversion tuple is:
+
+| Open descriptor DWORD | Decoder object offset | Meaning |
+|---:|---:|---|
+| 0 | `+0x08` | source sample format |
+| 1 | `+0x0c` | source channel layout |
+| 2 | `+0x10` | source sample rate in Hz |
+
+The WMF decoder independently proves the mapping. `CDecoderWMF::Open`
+at `0x41f890` invokes media-type parser `0x41f6c0), which writes sample
+format (PCM16=2, float32=3; extensible PCM/float subtypes validated),
+channel layout (1/2/6/8 channels -> codes 1/2/3/4), and source rate. These
+codes exactly match the parent's LoadSound conversion table.
+
+The command-4 0x60c payload is instead a separate file/tag metadata record.
+For APE, it contains Title, Artist and Album text slots and is not read by
+the LoadSound converter. See the corrected [native-loadsound.md](native-loadsound.md)
+and [native-decoder-companion.md](native-decoder-companion.md).
+
