@@ -69,7 +69,7 @@ See [prepared-feature-comparison.md](docs/prepared-feature-comparison.md) for th
 - docs/prepared-feature-comparison.md — prepared-feature comparison and explicit PrecisePrecalculate integration details.
 - docs/native-correlogram.md — recovered 23-band correlogram, CFFT magnitude handoff, and byte-quantization finalizer.
 - docs/native-loadsound.md — LoadSound source-format table, channel-mix coefficients, integer/fractional resampling, activity-start scan, decoder IDs/defaults, and shared PCM stream adapter.
-- docs/native-decoder-companion.md — supplied Decoder.exe identity, codec classes, IPC clues, parent/helper filename and version caveats.
+- docs/native-decoder-companion.md — supplied Decoder.exe identity, IPC command map, image API, TagLib/WMF tagger paths, codec registry and compatibility caveats.
 - docs/native-content-comparison.md — native CompareFile three-feature layout, scalar Pearson edge cases, weighted score, and joined PCM reference path.
 - docs/native-tag-comparison.md — native Tags string layout, UTF-16 substring similarity, four-field aggregation, and confirmed APE GetInfo Title/Artist/Album buffer order.
 - docs/native-precise-callgraph.md — function-by-function Precise call graph, including CalculateFFTDeflection and the mapped PrecisePrecalculate array contract.
@@ -88,8 +88,8 @@ The OpenCL kernel is independently authored and uses a conventional radix-2 deci
 The GitHub Actions workflow at
 `.github/workflows/python-tests.yml` runs the complete pytest suite on
 Python 3.10 and 3.12 for pushes and pull requests. The latest verified run
-https://github.com/LillyTools/Similarity/actions/runs/48960967047
-completed with **230 passed** on both versions. Coverage includes LoadSound
+https://github.com/LillyTools/Similarity/actions/runs/49087143122
+completed with **231 passed** on both versions. Coverage includes LoadSound
 PCM conversion/resampling/activity selection, the joined Content and Precise
 PCM pipelines, BuildBarks/PrecisePrecalculate, both Precise comparison
 branches, Tags matching, CalculateFFTDeflection, CalculateSkeleton, and the
