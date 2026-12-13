@@ -315,10 +315,15 @@ local context; `0x1408b4a40` then reads the QWORD at decoder object `+0x08`
 float32 mono output at either 22050 or 16000 samples/s through a separate
 target tuple. The decoder descriptor supplies the **source** format/layout/rate.
 
-### Direct mapping in WMF Open
+### Direct mapping in WMF and DirectShow Open
 
 `CDecoderWMF::Open` at `0x41f890` calls the media-type parser
-`0x41f6c0` with its 12-byte Open output pointer. The parser writes:
+`0x41f6c0` with its 12-byte Open output pointer. The DirectShow Open
+implementation also calls the **same parser** at `0x415fe2`, passing its
+12-byte Open output pointer from `[ebp+0x10]`. Thus both generic Windows
+decoder routes share the same media-type-to-source-descriptor conversion.
+
+The parser writes:
 
 - DWORD 0: source sample-format code. For `WAVE_FORMAT_PCM` it accepts
   16-bit samples and writes 2. For `WAVE_FORMAT_IEEE_FLOAT` it accepts
@@ -349,6 +354,7 @@ The already traced codec-specific writers agree with this descriptor layout:
 | Opus | `0x406b80` | DWORD 0 = 3; DWORD 1 = 1 or 2; DWORD 2 = `0xbb80` (48000) | Fits float32, mono/stereo, 48 kHz. |
 | TTA | `0x412bf0` | DWORD 0 = 2; DWORD 1 = 1 or 2; DWORD 2 from parsed stream metadata | Fits signed-int16 PCM, mono/stereo, source rate. |
 | WMF | `0x41f890` / parser `0x41f6c0` | Writes all three fields from the media type | Directly confirms all three field meanings and code maps. |
+| DirectShow | `0x415930` / shared parser `0x41f6c0` at `0x415fe2` | Calls the same parser with its Open output pointer | Confirms DirectShow uses the same format/layout/rate descriptor writer. |
 
 The codec manager's registry/type output remains separate; for example APE
 registry type 6 writes sample-format code 2, while Opus registry type 12
@@ -379,6 +385,29 @@ unsupported media types interact with the `-2) retry result.
    stream metadata back to their public source fields.
 4. Trace the FLAC object's `+0x10) QWORD producer if exact field provenance
    is needed; the parent converter establishes how its three DWORDs are read.
+
+
+
+## Generic Windows decoder retry conditions (2026-12-13)
+
+The registry manager treats return `-2` as “discard this candidate and try
+the next enabled matching registration”. It is **not** a blanket rule for
+every Open failure. The generic decoders' observed retry branches differ:
+
+| Decoder | Retry point | Condition visible in Open |
+|---|---:|---|
+| DirectShow | `0x415be3` | Open argument flag bit 0 is set and helper `0x416970` returns nonzero for the current media-type candidate. The helper inspects several 12-byte GUID/signature records; the exact product-level reason for yielding remains unspecified. |
+| WMF | `0x41faf7` | Open argument flag bit 0 is set and a 12-byte media-type GUID/subtype record matches the static value at `0x52e3b4`. The routine releases the current media-type object before returning `-2`. |
+| Media Foundation/MMF | `0x41b4a9` | The helper call `0x41a2f0` returns HRESULT `0x80040002`. Other negative HRESULTs use the ordinary error path rather than this retry code. |
+
+These are code-path conditions, not statements that one backend is universally
+preferred. The global registry order still determines which later candidate
+is attempted next. In particular, the `-2` policy is opt-in per decoder
+implementation and specific to the encountered media type/HRESULT.
+
+The ACM and ZIP Open bodies have not yet been fully traced for their
+12-byte descriptor production or retry behavior. Do not assume they share
+the WMF/DirectShow parser solely because they occur later in the registry.
 
 ## Image command 9: exact descriptor and shared pixel buffer
 
