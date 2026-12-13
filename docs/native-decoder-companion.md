@@ -291,37 +291,94 @@ This identifies the **field mask and input types**. It does not establish the ex
 
 
 
-## Open response: codec-owned 12-byte payload (2026-12-13)
+## Open response: 12-byte source-audio descriptor (2026-12-13 correction)
 
-The audio Open request contains two distinct outputs that must not be conflated:
+The audio Open request has two separate outputs:
 
-1. The decoder manager's selected registry/type value, written through a separate output pointer by `CAudioDecoders::Open` on success.
-2. A codec-owned 12-byte payload. `CAudioDecoders::Open` passes the caller's 12-byte output buffer as the third argument to the selected codec's virtual Open method. The codec fills that buffer directly.
+1. The decoder manager's registry/type value, written through a separate output pointer.
+2. A codec-owned 12-byte source-audio descriptor. `CAudioDecoders::Open`
+   passes the descriptor pointer to the selected codec's virtual Open method.
 
-In command 2, the helper zero-initializes this 12-byte buffer, calls the manager Open routine, writes the 4-byte Open status first, and only when status is zero writes the 12-byte payload to the parent. The parent reads that payload into its audio-decoder object at offset `+0x08) (12 bytes). The visible parent Open path stores the three DWORDs opaquely; it does not assign semantic names to all three fields.
+The descriptor's field meanings are now established by the **WMF decoder's
+media-type parser** and the **parent LoadSound conversion consumer**:
 
-The current static evidence shows codec-specific construction rather than a common manager-owned schema:
+| DWORD | Descriptor offset in parent object | Meaning | Values |
+|---:|---:|---|---|
+| 0 | `+0x08` | source sample-format code | 1 = signed int8 PCM; 2 = signed int16 PCM; 3 = IEEE float32 |
+| 1 | `+0x0c` | source channel-layout code | 1 = mono; 2 = stereo; 3 = six-channel 5.1; 4 = eight-channel 7.1 |
+| 2 | `+0x10` | source sample rate | samples per second (Hz) |
 
-| Codec | Open VA | Observed 12-byte construction | What remains unknown |
+This descriptor is exactly what the parent conversion initializer reads:
+`LoadSound` at `0x1408f1c90` stores its incoming `CAudioDecoder*` in the
+local context; `0x1408b4a40` then reads the QWORD at decoder object `+0x08`
+(two codes) and the DWORD at `+0x10` (sample rate). The parent requests
+float32 mono output at either 22050 or 16000 samples/s through a separate
+target tuple. The decoder descriptor supplies the **source** format/layout/rate.
+
+### Direct mapping in WMF Open
+
+`CDecoderWMF::Open` at `0x41f890` calls the media-type parser
+`0x41f6c0` with its 12-byte Open output pointer. The parser writes:
+
+- DWORD 0: source sample-format code. For `WAVE_FORMAT_PCM` it accepts
+  16-bit samples and writes 2. For `WAVE_FORMAT_IEEE_FLOAT` it accepts
+  32-bit samples and writes 3. For `WAVE_FORMAT_EXTENSIBLE`, it checks
+  the subtype GUID and maps the corresponding supported 16-bit PCM or
+  32-bit float representation to 2 or 3.
+- DWORD 1: source channel-layout code. Channel counts 1, 2, 6 and 8 map
+  to codes 1, 2, 3 and 4 respectively. Other counts are rejected by this
+  helper.
+- DWORD 2: sample rate copied from the media-type structure's sample-rate
+  field.
+
+The parser checks the extensible subtype GUIDs at static addresses
+`0x5327d4` and `0x5327c4`, requires the expected extension size, and
+validates the bit depth before writing the code. These are the same format
+and channel codes used by the parent's 12-row conversion table in
+`native-loadsound.md`.
+
+### Cross-codec writer comparison
+
+The already traced codec-specific writers agree with this descriptor layout:
+
+| Codec | Open VA | Observed values / write shape | Cross-check |
 |---|---:|---|---|
-| APE | `0x4025a0` | Writes DWORD 0 = `2`; DWORD 1 = a derived `1` or `2`; DWORD 2 = result of an internal property query using selector `0x3eb`. The preceding decision uses other internal selectors `0x3ec` and `0x3ee`. | Semantic names/units of all three fields; meaning of the internal property selectors. |
-| FLAC | `0x405480` | Copies 8 bytes from decoder object `+0x10) and 4 bytes from object `+0x18) into the output buffer. The method separately stores `0x0b` at object `+0x1c) for the FLAC GetInfo payload. | Semantic names/units of the copied values. |
-| MPC | `0x406330` | Writes DWORD 0 = `3`; DWORD 1 = derived `1` or `2`; DWORD 2 = a parser-produced value previously stored in a local field. | Semantic names/units of the three values and exact producer meaning of the parser value. |
-| Opus | `0x406b80` | Writes DWORD 0 = `3`; DWORD 1 = `1` when an internal channel-related field equals 1, otherwise `2`; DWORD 2 = `0xbb80` (48000). | Meaning of DWORD 0 and confirmation of DWORD 1's public channel semantics. The literal 48000 is directly observed. |
-| TTA | `0x412bf0` | Writes DWORD 0 = `2`; DWORD 1 = derived `1` or `2`; DWORD 2 = a value computed from the decoder's parsed stream metadata. | Semantic names/units of the three values. |
+| APE | `0x4025a0` | DWORD 0 = 2; DWORD 1 = 1 or 2; DWORD 2 from property selector `0x3eb` | Fits signed-int16 PCM, mono/stereo, source rate. |
+| FLAC | `0x405480` | Copies QWORD object `+0x10` and DWORD object `+0x18` | Copies the three descriptor DWORDs from its parsed stream-info storage; confirm individual producer fields if changing this path. |
+| MPC | `0x406330` | DWORD 0 = 3; DWORD 1 = 1 or 2; DWORD 2 from parser state | Fits float32, mono/stereo, source rate. |
+| Opus | `0x406b80` | DWORD 0 = 3; DWORD 1 = 1 or 2; DWORD 2 = `0xbb80` (48000) | Fits float32, mono/stereo, 48 kHz. |
+| TTA | `0x412bf0` | DWORD 0 = 2; DWORD 1 = 1 or 2; DWORD 2 from parsed stream metadata | Fits signed-int16 PCM, mono/stereo, source rate. |
+| WMF | `0x41f890` / parser `0x41f6c0` | Writes all three fields from the media type | Directly confirms all three field meanings and code maps. |
 
-All five methods use a 12-byte destination as three consecutive 32-bit slots, although FLAC copies the first eight bytes as one 64-bit value. The examples above show that the first DWORD is **not** the registry type code: for example APE is registry type 6 but writes 2, MPC is type 7 but writes 3, and Opus is type 12 but writes 3.
+The codec manager's registry/type output remains separate; for example APE
+registry type 6 writes sample-format code 2, while Opus registry type 12
+writes sample-format code 3. Do not confuse either of those with the
+source-format code at descriptor DWORD 0.
 
-Do not label these three positions as bit depth, channel count, sample rate, codec ID, duration, or any other generic tuple without tracing the consumers and the remaining codec implementations. Some values look channel- or rate-related, but only the literal stores and their local data sources are proven so far.
+### Critical distinction from GetInfo
 
-### Next work for the Open payload
+Command 4 `GetInfo` returns a different `0x60c)-byte payload. The APE
+writer places Title, Artist and Album at payload offsets `+0x0c`,
+`+0x20c), and `+0x40c). The parent consumes that payload as file/tag
+metadata. It is not the 12-byte source-audio descriptor used by
+`LoadSound`.
 
-1. Check all remaining decoder Open implementations (Vorbis, WavPack, ZIP and the generic WMF/MMF/QuickTime/DirectShow/ACM handlers) to see which fields they write and whether the three-slot shape is stable.
-2. Trace the output values back to underlying parser/property APIs. For APE, resolve selectors `0x3eb`, `0x3ec), and `0x3ee`; for FLAC, locate producers of object fields `+0x10), `+0x14), and `+0x18).
-3. Search the parent for later reads of its stored `CAudioDecoder+0x08..+0x13) block before assigning public semantics.
-4. Keep the decoder manager's separate registry/type output distinct from this 12-byte codec payload.
+The earlier provisional claim that the Open descriptor's three fields
+could not yet be named is superseded by this WMF parser + parent-consumer
+dataflow. Remaining checks are whether every other codec and every generic
+Windows fallback fills all three fields consistently, and how invalid or
+unsupported media types interact with the `-2) retry result.
 
+### Remaining Open descriptor work
 
+1. Verify the three fields in the remaining Vorbis, WavPack and ZIP writers.
+2. Verify generic MMF, QuickTime, DirectShow and ACM paths. The WMF parser
+   shows the common schema, but some generic handlers may reject, defer, or
+   leave a field unset.
+3. Trace APE property selector `0x3eb`, MPC parser rate source, and TTA
+   stream metadata back to their public source fields.
+4. Trace the FLAC object's `+0x10) QWORD producer if exact field provenance
+   is needed; the parent converter establishes how its three DWORDs are read.
 
 ## Image command 9: exact descriptor and shared pixel buffer
 
