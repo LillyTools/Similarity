@@ -6,7 +6,7 @@
 
 - Repository: [LillyTools/Similarity](https://github.com/LillyTools/Similarity)
 - Default branch: `main`
-- Snapshot commit: [`4de1d78582d0`](https://github.com/LillyTools/Similarity/commit/4de1d78582d20fefb7632949aa7ce353ccc1a04d)
+- Implementation baseline inspected (before the handoff-only commits): [`4de1d78582d0`](https://github.com/LillyTools/Similarity/commit/4de1d78582d20fefb7632949aa7ce353ccc1a04d). The handoff files and README were committed afterward without code changes; always check the live `main` HEAD before resuming.
 - Latest observed Actions run for that commit: [Python tests — run 48960967047](https://github.com/LillyTools/Similarity/actions/runs/48960967047). Both Python 3.10 and 3.12 jobs completed successfully. The current README test inventory reports 230 passing tests.
 - User-provided reference executable: `Similarity.exe`, 15,217,392 bytes, SHA-256 `dd27b13c2f38a9c33bcf875c9c830f18edebed82c3edb0833122b7322bb95846`. Its PE version strings identify Similarity 2.5.1.2415.
 
