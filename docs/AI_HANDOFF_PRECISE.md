@@ -1357,3 +1357,24 @@ The tag-helper corroboration is specifically visible in
 `0x140984d40` (default helper-name registration) and
 `0x1409817b0` (TAG_* key registration). These support, but do not prove,
 the GetInfo semantic order.
+
+
+## 5W. Re-verification of the supplied main executable (2026-12-13)
+
+The user-provided Library artifact `Similarity.exe` was re-inspected without executing it. This confirms the identity of the main-client artifact used for the current analysis:
+
+- File size: 15,217,392 bytes.
+- SHA-256: `dd27b13c2f38a9c33bcf875c9c830f18edebed82c3edb0833122b7322bb95846`.
+- PE32+ x86-64 Windows GUI executable; 11 sections; image base `0x140000000`.
+- PE timestamp: 2021-11-17 20:13:43 UTC (a linker/build timestamp, not a confirmed release date).
+- CLR runtime directory: empty.
+- FileVersion and ProductVersion strings: `2.5.1.2415`.
+- The resource directory is approximately 0.46 MiB. A scan found several incidental `MZ` byte pairs in resource data, but none had a valid PE header. No nested decoder-helper executable was identified in the resource section.
+
+The main process-link code already documented above appends `_log.exe` to the application basename when creating the companion process. For the supplied `Similarity.exe`, the expected adjacent helper is therefore `Similarity_log.exe`.
+
+**Conclusion:** this upload corroborates the main client version and is not the missing companion artifact. The decoder backend mapping, fallback policy and producer meaning of the 12-byte Open response remain unresolved. Do not infer them from the main executable's client-side protocol alone. Obtain `Similarity_log.exe` from the same 2.5.1.2415 installation, or use controlled original-application scripting/API captures.
+
+The latest observed Actions run for the current snapshot commit `4de1d78582d20fefb7632949aa7ce353ccc1a04d` is [run 48960967047](https://github.com/LillyTools/Similarity/actions/runs/48960967047). Both Python 3.10 and 3.12 jobs completed successfully.
+
+A concise restart checklist is maintained in [AI_CONTINUATION_HANDOFF.md](AI_CONTINUATION_HANDOFF.md).
