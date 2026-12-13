@@ -53,7 +53,7 @@ The binary hash above is the identity of the exact file inspected in this sessio
 
 ## Current blocker and next work
 
-The most valuable next artifact is **`Similarity_log.exe` from the same installation/version (2.5.1.2415)**. If available, also retain the decoder/codec modules from that same application directory. Do not substitute a helper from another version.
+The user has now supplied `Decoder.exe`, which static inspection identifies as a genuine GAR Similarity Interprocess Decoder. Its internal string says version 2.5.0 and its PDB path is under `Similarity\\Decoder.Win`. This is a major lead, but not yet proven to be the exact child launched by the analyzed 2.5.1.2415 main executable: the main client constructs a sibling `_log.exe` path. See [native-decoder-companion.md](native-decoder-companion.md). Keep the original `Decoder.exe` name and hash; do not rename or assume exact compatibility.
 
 First priority with that companion binary:
 
