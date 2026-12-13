@@ -1418,3 +1418,42 @@ The order means the generic Windows decoders are later candidates; an extension-
 The helper is no longer an opaque missing component. Next, inspect the actual producers of the 12-byte Open result and the `0x60c) GetInfo payload, then map command IDs 6–9 and 11–14 and codec-specific fallback outcomes. The exact deployed filename/version link remains a separate verification item: parent version `2.5.1.2415` creates a sibling `_log.exe` path, while the supplied file identifies internally as `Decoder.exe` / version `2.5.0`.
 
 See [native-decoder-companion.md](native-decoder-companion.md) for exact artifact fingerprint and the complete registry/protocol notes.
+
+
+## 5Z. GetInfo APE writer confirms Tags semantic names (2026-12-13)
+
+The companion decoder resolves an important open item from section 5V.
+The APE vtable points to `CDecoderAPE::GetInfo` at VA `0x402870`. It
+writes a `0x60c)-byte response with leading DWORD marker `8`, two numeric
+DWORDs, and three 0x200-byte text slots:
+
+- TagLib UTF-16 key `Title` -> response `+0x0c`;
+- TagLib UTF-16 key `Artist` -> response `+0x20c`;
+- TagLib UTF-16 key `Album` -> response `+0x40c`.
+
+The keys are referenced at `0x52e04c`, `0x52e058`, and
+`0x52e068`. The method passes a max-length value of `0x1ff` to each
+string-copy operation. It obtains numeric response field `+0x04) from
+internal property `0x3f9`, and field `+0x08) from internal property
+`0x3fa) multiplied by 1000; do not assign human-readable meanings to those
+two fields yet.
+
+Combining this writer with the parent copy sequence gives a **confirmed APE
+Tags slot mapping**:
+
+| Inner Tags slot | Semantic name | Weight | Source |
+|---|---|---:|---|
+| `+0x08` | Filename stem | 0.15 | Parent Windows-path producer |
+| `+0x28` | Artist | 0.30 | GetInfo `+0x20c` |
+| `+0x48` | Album | 0.15 | GetInfo `+0x40c` |
+| `+0x68` | Title | 0.40 | GetInfo `+0x0c` |
+
+The independent `TagTextFields` API retains its offset-named fields for
+compatibility and now adds read-only `artist`, `album`, and `title`
+aliases. Tests assert the alias-to-slot mapping.
+
+Other decoder producers should still be compared against this convention,
+especially generic Windows decoders. The 0x60c payload's leading DWORD is
+known to differ across traced codecs (FLAC 0x0b, MPC 7, Opus 14, TTA 15;
+APE 8). Call it a decoder-specific marker only; its precise meaning is
+unresolved.
