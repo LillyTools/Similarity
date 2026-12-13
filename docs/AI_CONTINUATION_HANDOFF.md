@@ -59,7 +59,7 @@ Commands 2–12 are now mapped at the service-operation level. Commands 6–9 ar
 
 Current remaining work is narrower:
 
-1. Verify the 12-byte Open descriptor across remaining codecs (Vorbis, WavPack, ZIP and generic WMF/MMF/QuickTime/DirectShow/ACM). Its schema is now established: sample format code, channel layout code, sample rate Hz. WMF Open writes it directly from media type and LoadSound consumes it from the parent decoder object.
+1. Verify the 12-byte Open descriptor across remaining codecs (Vorbis, WavPack, ZIP, MMF, QuickTime and ACM). Its schema is established: sample format code, channel layout code, sample rate Hz. WMF and DirectShow share parser 0x41f6c0; LoadSound consumes it from the parent decoder object.
 2. Trace parent-side consumers of command 13 and 14 and identify the producer meaning of their 0x18-byte records.
 3. Verify image command 9 descriptor consumption on the parent; child-side descriptor layout and shared-memory allocation are now documented.
 4. Compare all decoder GetInfo writers against the confirmed APE convention: Title at +0x0c, Artist at +0x20c, Album at +0x40c. Check generic Windows decoders separately. Child-side layout is now width, height, 64-byte-aligned stride, constant 1; pixel data is in shared memory. The last field's semantics and the parent-side pixel interpretation remain unconfirmed.
