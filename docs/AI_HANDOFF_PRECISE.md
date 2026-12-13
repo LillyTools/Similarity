@@ -1522,3 +1522,28 @@ All are three DWORD slots (FLAC writes the first two as a QWORD). The first DWOR
 
 See [native-decoder-companion.md](native-decoder-companion.md) for addresses, per-codec details and the remaining Open-payload checklist.
 
+
+
+## 5AD. Image-data descriptor and partial metadata command contracts (2026-12-13)
+
+### Command 9: image pixel data
+
+The image data routine `0x4074f0` obtains width and height from GDI+ and computes destination stride `((width * 4 + 63) & ~63)`. It allocates `stride * height` bytes from the common shared-memory allocator. Its 16-byte descriptor contains:
+
+- `+0x00`: width in pixels;
+- `+0x04`: height in pixels;
+- `+0x08`: destination stride in bytes, rounded to 64-byte alignment;
+- `+0x0c`: literal DWORD `1` (semantic meaning unknown).
+
+It initializes GDI+ `BitmapData` with that width/height/stride, pixel-format value `0x21808), and the shared mapping pointer in Scan0, then calls `GdipBitmapLockBits` with flags `5` and subsequently unlocks the bitmap. The descriptor is a separate 16-byte response; pixel content travels through the mapped section. Do not assign a semantic name to the fourth descriptor DWORD until the parent-side consumer is traced.
+
+### Command 13: two-string integer-result operation
+
+Handler `0x409b99` reads two strings and calls `0x40f400`. That helper builds a 0x18-byte temporary record, calls `0x40cf90` with one string, `0x40eaf0` with the other, then applies a string-state condition. It returns `0` on success and `-1` on its failure path. The record's product-level meaning and the command's public name are not yet identified.
+
+### Command 14: one-string predicate with output byte
+
+Handler `0x409d75` reads one string and an output-byte pointer, zero-initializes the output, and calls `0x40f710`. That helper builds/checks the same 0x18-byte record type. On a successful record path it writes one when any of three tested pairs of DWORDs are both nonzero, or zero otherwise. It returns `0` on the successful path and `-1` on the early-failure path. The paired record fields have no proven semantic names. Do not claim this is a tag-presence or support predicate yet.
+
+The next investigation is the parent-side callers and consumers of these command results, then the producer mapping of the 0x18-byte record fields.
+
