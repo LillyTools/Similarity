@@ -321,3 +321,54 @@ Do not label these three positions as bit depth, channel count, sample rate, cod
 3. Search the parent for later reads of its stored `CAudioDecoder+0x08..+0x13) block before assigning public semantics.
 4. Keep the decoder manager's separate registry/type output distinct from this 12-byte codec payload.
 
+
+
+## Image command 9: exact descriptor and shared pixel buffer
+
+The command-9 handler at `0x408b4e` calls image routine `0x4074f0` with a 16-byte descriptor output buffer. The image routine performs the following operations:
+
+1. Requires the image object and its GDI+ image pointer.
+2. Calls `GdipGetImageWidth` (`0x4f9210`) and `GdipGetImageHeight` (`0x4f920c`).
+3. Computes a destination row stride as `((width * 4 + 0x3f) & ~0x3f)`, i.e. it rounds the width-times-four byte pitch up to a 64-byte boundary.
+4. Requests a shared data region of `stride * height` bytes through `0x4076a0` / `0x407ae0`.
+5. Writes the descriptor as four consecutive DWORDs:
+
+| Descriptor offset | Written value | Confidence |
+|---:|---|---|
+| `+0x00` | image width in pixels | Directly copied from GdipGetImageWidth output |
+| `+0x04` | image height in pixels | Directly copied from GdipGetImageHeight output |
+| `+0x08` | destination row stride in bytes, 64-byte aligned | Directly calculated from width |
+| `+0x0c` | constant `1` | Literal store; semantic label unknown |
+
+The routine prepares a GDI+ `BitmapData` structure with the width, height, computed stride, pixel-format constant `0x21808`, the shared-memory pointer as `Scan0`, and a zero reserved field. It calls `GdipBitmapLockBits` with lock flags `5` (read plus user-supplied buffer), then calls `GdipBitmapUnlockBits` after the operation. The 16-byte descriptor is sent back to the parent separately from the actual pixel bytes. Thus the pipe carries metadata while the image data itself occupies the shared mapping.
+
+The pixel-format value and the fourth descriptor DWORD are recorded as raw values here. Do not infer that the last DWORD is alpha/channel count or label it without tracing the parent-side consumer. Also keep the GDI+ pixel-format constant distinct from the returned descriptor's fourth DWORD.
+
+## Command 13 and 14: partial input/output contracts
+
+The handler contracts and helper control flow are now better bounded, but their external product/API names remain unproven.
+
+### Command 13 (`0x409b99` -> `0x40f400`)
+
+- Reads two string values from the IPC stream.
+- Converts/normalizes them into internal string objects and constructs a 0x18-byte temporary record using `0x4a9e99`.
+- Calls the record builder/check path `0x40cf90` with one string and `0x40eaf0` with the other.
+- A further string-state check at `0x44f1c0` participates in the success path.
+- Returns integer `0` on the successful path and `-1` on the failure path.
+
+The helpers inspect/construct internal property-like records, but the exact semantic meaning of the two input strings and the return value is not established. Do not call this a tag comparison, format check, filename match, or other named operation without tracing its callers/consumers.
+
+### Command 14 (`0x409d75` -> `0x40f710`)
+
+- Reads one string and an output-byte pointer.
+- Zeroes the output byte before evaluating the input.
+- Builds/checks a 0x18-byte record using `0x40cf90`.
+- On the successful record path, sets the output byte to `1` if any one of three tested pairs of record DWORDs are both nonzero; otherwise it writes `0`.
+- Returns `0) through that successful path and `-1` on the invalid/early-failure path.
+
+The three tested field pairs are at stack-local offsets `(-0x74,-0x60)`, `(-0x5c,-0x48)`, and `(-0x44,-0x30)` relative to the helper's frame. Their semantic identities are not yet mapped. Treat this as a low-level record predicate, not as a named "has tags"/"supports file" check.
+
+### Remaining work
+
+Find the parent-side callers and consumer of command 13/14 results. Trace the strings and property-record fields back to their producers. Until those are known, keep command 13 as a two-string integer-result operation and command 14 as a one-string boolean-output operation.
+
