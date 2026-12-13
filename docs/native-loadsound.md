@@ -71,23 +71,49 @@ The initializer also maps the source sample-format code to a byte width
 (1/2/6/8), and calculates source bytes per frame. For the fixed target codes
 3 and 1, it calculates four output bytes per frame: one float32 sample.
 
-The metadata fields consumed by the initializer are now separated
-from the requested target tuple:
+The source fields consumed by the initializer come from the
+**12-byte command-2 Open response stored in the parent `CAudioDecoder`
+object**, not from the separate command-4 GetInfo payload:
 
-- decoder-info offset `+0x08`: source sample-format code;
-- decoder-info offset `+0x0c`: source channel-layout code;
-- decoder-info offset `+0x10`: source sample rate in samples/s.
+| Parent decoder-object offset | Open response DWORD | Meaning |
+|---:|---:|---|
+| `+0x08` | 0 | source sample-format code |
+| `+0x0c` | 1 | source channel-layout code |
+| `+0x10` | 2 | source sample rate in samples/s |
 
-The initializer reads the packed format/layout pair from the eight bytes at
-`info+0x08`, reads the sample rate from `info+0x10`, then divides that rate
-by the requested target rate from the third tuple member. The `+0x10` field is
-therefore the source sample rate, **not** the source sample-format code.
+The proof crosses both executables:
 
-`CAudioDecoder::GetInfo` is the protocol operation that populates the
-caller-supplied decoder-info buffer: it sends command 4, validates response
-code 4 and a zero status, then reads `0x60c` bytes into that buffer. The
-precise structure definition and meanings of fields outside the three
-consumed offsets remain untyped.
+- Decoder command 2 sends the selected codec's 12-byte Open output after the
+  4-byte Open status. The parent's `CAudioDecoder::Open` receives those
+  twelve bytes and retains them at object offsets `+0x08..+0x13`.
+- `InnerPrepareFile` calls `LoadSound` at `0x1408ff12b`, passing the
+  decoder object pointer as RCX. `LoadSound` stores that pointer in its
+  local context and calls `0x1408b4a40`.
+- The initializer loads the decoder pointer from that context, reads the
+  QWORD at decoder-object `+0x08` (format and layout DWORDs), and reads the
+  DWORD at `+0x10` (source sample rate). It then matches the first two codes
+  against the 12-row converter table and divides the source rate by the
+  requested target rate.
+
+**Do not conflate this with command 4 `CAudioDecoder::GetInfo`.** In the
+same `InnerPrepareFile` path, a separate call at `0x1408feac6` requests a
+`0x60c)-byte GetInfo payload into another local buffer before LoadSound is
+called. That response contains decoder/file metadata; for APE, its text
+slots are Title, Artist and Album. It is not the source-format/layout/rate
+descriptor consumed by the converter initializer.
+
+The WMF decoder provides a direct independent mapping of this Open tuple;
+see [native-decoder-companion.md](native-decoder-companion.md). The sample
+format codes and channel-layout codes listed above are therefore the same
+codes used by the LoadSound conversion table, not guessed labels for the
+0x60c GetInfo response.
+
+## 2A. Open descriptor versus GetInfo payload (important distinction)
+
+The Open descriptor is a fixed three-DWORD source-audio format tuple. The
+GetInfo response is a separate 0x60c-byte metadata record. The former drives
+PCM conversion; the latter carries file/tag properties. The two commands,
+sizes and consumers are different.
 
 ## 3. Channel conversion and amplitude scaling
 
