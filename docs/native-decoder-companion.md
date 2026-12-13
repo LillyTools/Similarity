@@ -165,3 +165,63 @@ This is strong evidence that `Decoder.exe` belongs to the same interprocess deco
 4. Compare codec-specific Open return behavior and wildcard candidates to establish exact fallback coverage.
 5. Locate an installation copy actually named `Similarity_log.exe` (same directory as the analyzed parent) if available, and compare its hash/version with this uploaded `Decoder.exe`.
 
+
+
+## GetInfo response construction and APE tag identity (2026-12-13)
+
+The helper's command-4 handler at `0x408ca9`:
+
+1. Zero-initializes a `0x60c)-byte local response buffer.
+2. Calls the active decoder's GetInfo virtual method at vtable offset
+   `+0x10`, passing that buffer.
+3. If the method succeeds but leaves the first DWORD zero, calls auxiliary
+   metadata routine `0x403df0`.
+4. Sends the `0x60c)-byte payload to the parent.
+
+### APE: direct Title/Artist/Album proof
+
+The APE vtable points to `CDecoderAPE::GetInfo` at `0x402870`. That method
+requires its internal decoder and metadata objects, zeroes payload bytes
+`+0x04..+0x60b`, and writes the leading DWORD value `8`. It then uses the
+TagLib key strings in the executable:
+
+- UTF-16 `Title` at `0x52e04c` -> payload `+0x0c`;
+- UTF-16 `Artist` at `0x52e058` -> payload `+0x20c`;
+- UTF-16 `Album` at `0x52e068` -> payload `+0x40c`.
+
+Each destination is spaced by `0x200) bytes and copied with maximum-length
+argument `0x1ff`. The same method writes two additional numeric DWORDs at
+`+0x04` and `+0x08`; the first is obtained from internal property
+`0x3f9`, while the second is property `0x3fa` multiplied by 1000. Their
+semantic names are not established in this note.
+
+### Other decoder GetInfo implementations
+
+The fixed response length is consistent across the helper protocol, but
+individual decoders construct their own numeric header:
+
+- FLAC's GetInfo at `0x405830` copies exactly `0x183` DWORDs (0x60c bytes)
+  from its object block beginning at `this+0x1c`; its Open routine stores
+  `0x0b` at the first DWORD of that block.
+- MPC's GetInfo at `0x406640` zeroes the 0x608 bytes after the first DWORD,
+  writes marker `7`, and fills the next two DWORDs from object offsets
+  `+0x44` and `+0x40`.
+- Opus's GetInfo at `0x406ec0` writes marker `14`.
+- TTA's GetInfo at `0x412f00` writes marker `15` and fills the next two
+  DWORDs from object offsets `+0x18` and `+0x1c`.
+
+This proves that the first DWORD is decoder-specific, but does **not** yet
+prove what the marker enumerates. Do not call it a codec ID without
+cross-checking the other decoder classes and registration metadata.
+
+**Tags mapping consequence:** combine the APE payload writers above with the
+main executable's already-observed GetInfo-to-source copy instructions:
+
+- payload `+0x20c` -> source `+0x28` -> Tags inner `+0x28` = Artist;
+- payload `+0x40c` -> source `+0x48` -> Tags inner `+0x48` = Album;
+- payload `+0x0c` -> source `+0x68` -> Tags inner `+0x68` = Title.
+
+The main client's Title/Artist/Album field inference is therefore now
+binary-observed for the APE producer. Verify other decoder writers against
+this slot convention rather than treating the main client's opaque copy
+routine as the only evidence.
