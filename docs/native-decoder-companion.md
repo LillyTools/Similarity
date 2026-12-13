@@ -289,3 +289,35 @@ The mask bits are tested individually in the command-12 handler. The value reade
 
 This identifies the **field mask and input types**. It does not establish the exact success/fallback policy between TagLib and WMF for every file type; keep that control-flow question separate from the mask mapping.
 
+
+
+## Open response: codec-owned 12-byte payload (2026-12-13)
+
+The audio Open request contains two distinct outputs that must not be conflated:
+
+1. The decoder manager's selected registry/type value, written through a separate output pointer by `CAudioDecoders::Open` on success.
+2. A codec-owned 12-byte payload. `CAudioDecoders::Open` passes the caller's 12-byte output buffer as the third argument to the selected codec's virtual Open method. The codec fills that buffer directly.
+
+In command 2, the helper zero-initializes this 12-byte buffer, calls the manager Open routine, writes the 4-byte Open status first, and only when status is zero writes the 12-byte payload to the parent. The parent reads that payload into its audio-decoder object at offset `+0x08) (12 bytes). The visible parent Open path stores the three DWORDs opaquely; it does not assign semantic names to all three fields.
+
+The current static evidence shows codec-specific construction rather than a common manager-owned schema:
+
+| Codec | Open VA | Observed 12-byte construction | What remains unknown |
+|---|---:|---|---|
+| APE | `0x4025a0` | Writes DWORD 0 = `2`; DWORD 1 = a derived `1` or `2`; DWORD 2 = result of an internal property query using selector `0x3eb`. The preceding decision uses other internal selectors `0x3ec` and `0x3ee`. | Semantic names/units of all three fields; meaning of the internal property selectors. |
+| FLAC | `0x405480` | Copies 8 bytes from decoder object `+0x10) and 4 bytes from object `+0x18) into the output buffer. The method separately stores `0x0b` at object `+0x1c) for the FLAC GetInfo payload. | Semantic names/units of the copied values. |
+| MPC | `0x406330` | Writes DWORD 0 = `3`; DWORD 1 = derived `1` or `2`; DWORD 2 = a parser-produced value previously stored in a local field. | Semantic names/units of the three values and exact producer meaning of the parser value. |
+| Opus | `0x406b80` | Writes DWORD 0 = `3`; DWORD 1 = `1` when an internal channel-related field equals 1, otherwise `2`; DWORD 2 = `0xbb80` (48000). | Meaning of DWORD 0 and confirmation of DWORD 1's public channel semantics. The literal 48000 is directly observed. |
+| TTA | `0x412bf0` | Writes DWORD 0 = `2`; DWORD 1 = derived `1` or `2`; DWORD 2 = a value computed from the decoder's parsed stream metadata. | Semantic names/units of the three values. |
+
+All five methods use a 12-byte destination as three consecutive 32-bit slots, although FLAC copies the first eight bytes as one 64-bit value. The examples above show that the first DWORD is **not** the registry type code: for example APE is registry type 6 but writes 2, MPC is type 7 but writes 3, and Opus is type 12 but writes 3.
+
+Do not label these three positions as bit depth, channel count, sample rate, codec ID, duration, or any other generic tuple without tracing the consumers and the remaining codec implementations. Some values look channel- or rate-related, but only the literal stores and their local data sources are proven so far.
+
+### Next work for the Open payload
+
+1. Check all remaining decoder Open implementations (Vorbis, WavPack, ZIP and the generic WMF/MMF/QuickTime/DirectShow/ACM handlers) to see which fields they write and whether the three-slot shape is stable.
+2. Trace the output values back to underlying parser/property APIs. For APE, resolve selectors `0x3eb`, `0x3ec), and `0x3ee`; for FLAC, locate producers of object fields `+0x10), `+0x14), and `+0x18).
+3. Search the parent for later reads of its stored `CAudioDecoder+0x08..+0x13) block before assigning public semantics.
+4. Keep the decoder manager's separate registry/type output distinct from this 12-byte codec payload.
+
