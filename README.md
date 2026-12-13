@@ -68,7 +68,7 @@ See [prepared-feature-comparison.md](docs/prepared-feature-comparison.md) for th
 - docs/native-bark-bands.md — BuildBarks frequency edges, bin ranges, and per-band calculation.
 - docs/prepared-feature-comparison.md — prepared-feature comparison and explicit PrecisePrecalculate integration details.
 - docs/native-correlogram.md — recovered 23-band correlogram, CFFT magnitude handoff, and byte-quantization finalizer.
-- docs/native-loadsound.md — LoadSound source-format table, channel-mix coefficients, integer/fractional resampling, activity-start scan, decoder IDs/defaults, and shared PCM stream adapter.
+- docs/native-loadsound.md — LoadSound source-format table, Open-response descriptor flow (separate from GetInfo), channel-mix coefficients, integer/fractional resampling, activity-start scan, and shared PCM stream adapter.
 - docs/native-decoder-companion.md — supplied Decoder.exe identity, IPC command map, image API, TagLib/WMF tagger paths, codec registry, SetTags field-mask mapping, codec-owned Open payload findings, image shared-buffer descriptor and remaining command 13/14 contracts.
 - docs/native-content-comparison.md — native CompareFile three-feature layout, scalar Pearson edge cases, weighted score, and joined PCM reference path.
 - docs/native-tag-comparison.md — native Tags string layout, UTF-16 substring similarity, four-field aggregation, and confirmed APE GetInfo Title/Artist/Album buffer order.
