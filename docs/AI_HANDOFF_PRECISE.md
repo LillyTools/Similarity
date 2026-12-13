@@ -1457,3 +1457,26 @@ especially generic Windows decoders. The 0x60c payload's leading DWORD is
 known to differ across traced codecs (FLAC 0x0b, MPC 7, Opus 14, TTA 15;
 APE 8). Call it a decoder-specific marker only; its precise meaning is
 unresolved.
+
+
+## 5AA. Remaining IPC commands mapped to image and tagger surfaces (2026-12-13)
+
+The helper's dispatch table at `0x40a674` contains 13 DWORD handler pointers corresponding to command IDs 2–14. The remaining commands are now traced:
+
+- **6 (`0x408562`) image open:** invokes wrapper `0x407340`; its failure logger identifies `CImageDecoders::Open`. The image object is stored separately from the active audio decoder.
+- **7 (`0x408863`) image close:** invokes the image object's close/destructor path and clears its pointer.
+- **8 (`0x408e5c`) image GetInfo:** calls `0x418f10`; its null-object error path logs `CImageDecoders::GetInfo`.
+- **9 (`0x408b4e`) image GetData:** calls `0x4074f0`, queries GDI+ image dimensions, locks pixel data, and allocates a shared-data block. A 16-byte descriptor is returned; its four DWORD meanings have not been independently named.
+- **11 (`0x409118`) GetTags:** calls `0x404d50`. Explicit TagLib and WMF tagger read log strings exist; the handler transports multiple fields.
+- **12 (`0x409664`) SetTags:** accepts a bit mask, conditionally reads optional string fields, and calls `0x405020`. Explicit TagLib and WMF tagger write log strings exist. Exact bit-mask-to-field assignment remains open.
+- **13 (`0x409b99`):** reads two strings, calls `0x40f400`, and returns its integer result. Its exact external semantic name/result meaning remains unknown.
+- **14 (`0x409d75`):** reads one string, calls `0x40f710`, and transports a one-byte output flag. The helper tests fields in a tag-related metadata structure; its exact external semantic name remains unknown.
+
+Command 10 (`0x408fd7`) is the mapping-release operation. Audio commands 2–5 and child-initiated shared-memory request 0x0f were documented earlier.
+
+**Important separation:** commands 6–9 operate on a separate image-decoder object, not the audio decoder object used by 2–5. Image pixels use the common shared-memory transport. Commands 11–12 are tag read/write routes that can use TagLib and WMF taggers. Do not infer the meanings of commands 13–14 from their internal helper shapes alone.
+
+The exact deployed executable name/version caveat remains: parent `Similarity.exe` 2.5.1.2415 constructs a sibling `_log.exe` path, while the supplied helper identifies internally as `Decoder.exe` / Similarity Interprocess Decoder 2.5.0.
+
+See [native-decoder-companion.md](native-decoder-companion.md) for the full command table and evidence.
+
