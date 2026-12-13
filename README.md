@@ -69,6 +69,7 @@ See [prepared-feature-comparison.md](docs/prepared-feature-comparison.md) for th
 - docs/prepared-feature-comparison.md — prepared-feature comparison and explicit PrecisePrecalculate integration details.
 - docs/native-correlogram.md — recovered 23-band correlogram, CFFT magnitude handoff, and byte-quantization finalizer.
 - docs/native-loadsound.md — LoadSound source-format table, channel-mix coefficients, integer/fractional resampling, activity-start scan, decoder IDs/defaults, and shared PCM stream adapter.
+- docs/native-decoder-companion.md — supplied Decoder.exe identity, codec classes, IPC clues, parent/helper filename and version caveats.
 - docs/native-content-comparison.md — native CompareFile three-feature layout, scalar Pearson edge cases, weighted score, and joined PCM reference path.
 - docs/native-tag-comparison.md — native Tags string layout, UTF-16 substring similarity, and four-field aggregation.
 - docs/native-precise-callgraph.md — function-by-function Precise call graph, including CalculateFFTDeflection and the mapped PrecisePrecalculate array contract.
