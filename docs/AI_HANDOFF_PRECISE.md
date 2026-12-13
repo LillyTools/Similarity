@@ -1502,3 +1502,23 @@ The TagLib helper `0x40b6d0` applies the first five values through string-setter
 
 **Still open:** the precise TagLib/WMF attempt and fallback policy across codec/file types. Do not confuse the field bitmask with backend-selection behavior.
 
+
+
+## 5AC. Codec-owned Open response payload (2026-12-13)
+
+The 12-byte Open payload's producer is now traced. The manager method `CAudioDecoders::Open` at `0x4044b0` passes the payload pointer as an argument to the selected codec's virtual Open method. It also writes the registry/type value through a separate output pointer. Thus the 12-byte payload is not the manager's registry ID.
+
+The helper command-2 handler zeroes the 12-byte local buffer before opening. It writes a 4-byte status response to the parent, and only when that status is zero sends the 12-byte buffer as a second response. The main executable reads the 12 bytes into its `CAudioDecoder` object at offset `+0x08).
+
+Observed codec writers:
+
+- APE `0x4025a0`: output `(2, derived 1-or-2, property-query result for selector 0x3eb)`; preceding decisions use selectors `0x3ec` and `0x3ee`.
+- FLAC `0x405480`: copies the 64-bit decoder-object field at `+0x10) and the 32-bit field at `+0x18). Its separate GetInfo marker `0x0b) is stored at object `+0x1c), not in this 12-byte payload.
+- MPC `0x406330`: output `(3, derived 1-or-2, parser-produced DWORD)`.
+- Opus `0x406b80`: output `(3, derived 1-or-2, 48000)`; the third value is the literal `0xbb80`.
+- TTA `0x412bf0`: output `(2, derived 1-or-2, parser-derived DWORD)`.
+
+All are three DWORD slots (FLAC writes the first two as a QWORD). The first DWORD does not equal the manager's registry type code (APE 6 writes 2; MPC 7 and Opus 12 write 3). The visible parent Open routine stores the 12 bytes opaquely at object +0x08; do not assign generic names to the fields until all relevant producers and parent consumers have been traced.
+
+See [native-decoder-companion.md](native-decoder-companion.md) for addresses, per-codec details and the remaining Open-payload checklist.
+
