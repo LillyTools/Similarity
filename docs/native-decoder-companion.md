@@ -267,3 +267,25 @@ The helper contains explicit log strings for:
 
 Command 11 enters read helper `0x404d50`; command 12 enters write helper `0x405020`. These paths establish the two tagger backends and their attempted operations. The bit-mask-to-semantic-field mapping for command 12 and the exact command 13/14 contracts remain open. Do not invent names for those operations.
 
+
+
+## Command 12 SetTags: field mask and input types (2026-12-13)
+
+Handler `0x409664` reads a field mask, then conditionally reads each enabled value. The seven values are forwarded to the SetTags helper in the corresponding parameter order. The TagLib route converts the five text parameters to TagLib strings and calls the five string setters; the final two values are read as 32-bit integers and forwarded to the numeric setters. The WMF route forwards the same seven value positions using property selectors `1, 2, 4, 0x40, 0x20, 8, 0x10`.
+
+The recovered mask is:
+
+| Mask bit | Field | IPC value type | Internal setter position |
+|---:|---|---|---|
+| `0x01` | Title | string | first text field |
+| `0x02` | Artist | string | second text field |
+| `0x04` | Album | string | third text field |
+| `0x40` | Genre | string | fourth text field |
+| `0x20` | Comment | string | fifth text field |
+| `0x08` | Year | 32-bit integer | first numeric field |
+| `0x10` | Track | 32-bit integer | second numeric field |
+
+The mask bits are tested individually in the command-12 handler. The value readers are not all the same: the first five use the string reader, while Year and Track use the integer reader. The TagLib route then converts those two numeric values through the integer-specific setter slots; the WMF route formats them as decimal strings before passing the corresponding WM attribute selectors. This ordering, the helper's virtual-call positions, and the standard TagLib setter API support the field names shown here. The TagLib API documents Title/Artist/Album/Comment/Genre as string setters and Year/Track as unsigned-integer setters: https://taglib.org/api/classTagLib_1_1Tag.html.
+
+This identifies the **field mask and input types**. It does not establish the exact success/fallback policy between TagLib and WMF for every file type; keep that control-flow question separate from the mask mapping.
+
