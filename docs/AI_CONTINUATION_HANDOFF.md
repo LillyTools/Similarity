@@ -7,7 +7,7 @@
 - Repository: [LillyTools/Similarity](https://github.com/LillyTools/Similarity)
 - Default branch: `main`
 - Implementation baseline inspected (before the handoff-only commits): [`4de1d78582d0`](https://github.com/LillyTools/Similarity/commit/4de1d78582d20fefb7632949aa7ce353ccc1a04d). The handoff files and README were committed afterward without code changes; always check the live `main` HEAD before resuming.
-- Latest observed Actions run for that commit: [Python tests — run 48960967047](https://github.com/LillyTools/Similarity/actions/runs/48960967047). Both Python 3.10 and 3.12 jobs completed successfully. The current README test inventory reports 230 passing tests.
+- Latest verified Actions run for the current code changes: [Python tests — run 49087143122](https://github.com/LillyTools/Similarity/actions/runs/49087143122). Python 3.10: 231 passed; Python 3.12: 231 passed. Always re-check the live HEAD and latest run before resuming.
 - User-provided reference executable: `Similarity.exe`, 15,217,392 bytes, SHA-256 `dd27b13c2f38a9c33bcf875c9c830f18edebed82c3edb0833122b7322bb95846`. Its PE version strings identify Similarity 2.5.1.2415.
 
 ## Read these first
@@ -55,12 +55,17 @@ The binary hash above is the identity of the exact file inspected in this sessio
 
 The supplied `Decoder.exe` has now been traced to its IPC service, shared-memory negotiation and decoder registry. It is a genuine Similarity Interprocess Decoder; its exact startup shape and commands 2–5/10 match the parent-side protocol. Its actual registry order, extension tokens and `-2` retry behavior are recorded in [native-decoder-companion.md](native-decoder-companion.md).
 
+Commands 2–12 are now mapped at the service-operation level. Commands 6–9 are a separate image-decoder surface; commands 11–12 are TagLib/WMF tag read/write paths. Commands 13–14 have only partial contracts and must not be given invented public names. The APE GetInfo writer also confirms the Tags field mapping (Title/Artist/Album) at the binary level.
+
 Current remaining work is narrower:
 
-1. Trace the helper's producers for the 12-byte Open reply and the `0x60c)-byte GetInfo payload; keep field semantics unknown until the values are proven.
-2. Map dispatch commands 6–9 and 11–14.
-3. Characterize each codec's Open return values and the wildcard fallback coverage.
-4. Check for the actual deployed `Similarity_log.exe` beside the 2.5.1.2415 parent. The uploaded `Decoder.exe` identifies internally as version 2.5.0; do not rename it or assume exact release compatibility.
+1. Trace the **12-byte Open reply** and determine the meanings of its 8-byte and 4-byte fields across codecs.
+2. Compare all decoder GetInfo writers against the confirmed APE convention: Title at +0x0c, Artist at +0x20c, Album at +0x40c. Check generic Windows decoders separately.
+3. Map command 12's bit-mask-to-tag-field assignment.
+4. Identify the exact command 13 two-string operation and command 14 single-string/boolean predicate contract without guessing names.
+5. Verify the four-DWORD descriptor returned by image command 9 and its shared-memory buffer layout.
+6. Characterize codec-specific Open return values and wildcard fallback coverage.
+7. Check the actual deployed `Similarity_log.exe` path/version. The uploaded `Decoder.exe` is internally version 2.5.0; do not rename it or assume exact release compatibility.
 
 If the companion executable cannot be obtained, do not guess the codec policy. Continue with controlled black-box tests through the official scripting API, comparing one changed factor at a time (codec, gain, leading/trailing silence, offset, channel layout, sample rate and duration). Record the exact application version, input properties and returned Tags/Content/Precise values separately.
 
@@ -77,4 +82,4 @@ For GPU work, obtain real execution evidence from the target device; a source-le
 
 ## First instruction to the next AI
 
-Start by checking the live `main` HEAD and latest Actions run. Read [native-decoder-companion.md](native-decoder-companion.md), then investigate the GetInfo and 12-byte Open response producers before expanding into remaining command IDs. Check for the exact deployed `Similarity_log.exe` but do not block static progress on it. The APE decoder's GetInfo writer has now confirmed the Tags semantic mapping. See [native-tag-comparison.md](native-tag-comparison.md). The detailed reverse-engineering history is in [AI_HANDOFF_PRECISE.md](https://github.com/LillyTools/Similarity/blob/main/docs/AI_HANDOFF_PRECISE.md).
+Start by checking the live `main` HEAD and latest Actions run. Read [native-decoder-companion.md](native-decoder-companion.md). Commands 2–12 are already mapped at the service-operation level. Next investigate the 12-byte Open response, other decoder GetInfo writers, command 12's flag mapping, command 13/14 contracts and image command 9's descriptor layout. Check for the exact deployed `Similarity_log.exe` but do not block static progress on it. The APE decoder's GetInfo writer has now confirmed the Tags semantic mapping. See [native-tag-comparison.md](native-tag-comparison.md). The detailed reverse-engineering history is in [AI_HANDOFF_PRECISE.md](https://github.com/LillyTools/Similarity/blob/main/docs/AI_HANDOFF_PRECISE.md).
