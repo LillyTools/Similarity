@@ -108,3 +108,16 @@ def test_tags_factory_builds_filename_stem_and_preserves_other_slots():
         "source +0x48",
         "source +0x68",
     )
+
+
+def test_tag_text_fields_expose_confirmed_artist_album_title_aliases():
+    fields = TagTextFields(
+        "filename stem",
+        "artist value",
+        "album value",
+        "title value",
+    )
+
+    assert fields.artist == "artist value"
+    assert fields.album == "album value"
+    assert fields.title == "title value"
