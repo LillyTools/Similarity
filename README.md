@@ -22,6 +22,8 @@ Install the project with pip in editable mode. For GPU support, install the open
 
 ## AI handoff — read this first for Precise work
 
+For the current snapshot, binary fingerprint, blocker, and first actions, read [AI_CONTINUATION_HANDOFF.md](docs/AI_CONTINUATION_HANDOFF.md) first. Then use the detailed reverse-engineering record below.
+
 Also see [native-precise-callgraph.md](docs/native-precise-callgraph.md) for address-specific native function ranges and [native-precise-aggregation.md](docs/native-precise-aggregation.md) for the resolved add/max SIMD operations and score aggregation.
 
 See [AI_HANDOFF_PRECISE.md](docs/AI_HANDOFF_PRECISE.md) before changing the fingerprint or comparison pipeline. It separates executable observations, official product behavior, engineering inferences, unknowns, and the recommended reverse-engineering sequence.
@@ -85,7 +87,7 @@ The OpenCL kernel is independently authored and uses a conventional radix-2 deci
 The GitHub Actions workflow at
 `.github/workflows/python-tests.yml` runs the complete pytest suite on
 Python 3.10 and 3.12 for pushes and pull requests. The latest verified run
-https://github.com/LillyTools/Similarity/actions/runs/48960642875
+https://github.com/LillyTools/Similarity/actions/runs/48960967047
 completed with **230 passed** on both versions. Coverage includes LoadSound
 PCM conversion/resampling/activity selection, the joined Content and Precise
 PCM pipelines, BuildBarks/PrecisePrecalculate, both Precise comparison
