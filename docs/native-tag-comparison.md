@@ -213,11 +213,14 @@ The independent implementation now provides
 backslash/final-dot slicing and copies the other three source strings without
 renaming them.
 
-**Remaining evidence boundary:** the source-object assignments for
-`+0x28`, `+0x48`, and `+0x68` are now recovered through the GetInfo
-buffer copies below. Their semantic labels remain inferred because the
-companion process that fills those buffers was not supplied. Keep those
-three labels neutral in code until that ABI is confirmed.
+**Semantic mapping is now confirmed:** the supplied decoder's
+`CDecoderAPE::GetInfo` writer at `0x402870` uses the UTF-16 TagLib keys
+`Title`, `Artist`, and `Album` and writes them to the three fixed payload
+slots. Combined with the parent's observed GetInfo-to-source copy sequence,
+this establishes Tags inner `+0x28=artist`, `+0x48=album`, and
+`+0x68=title`. The Python API retains offset-named dataclass fields for
+compatibility and adds semantic read-only aliases `artist`, `album`, and
+`title`.
 
 ### Current confidence
 
@@ -229,13 +232,12 @@ three labels neutral in code until that ABI is confirmed.
 | CompareFile string-key lookup | Observed at `0x1409097b0` |
 | Copy of selected 0x38 metadata structure | Observed at `0x1408f9f00` |
 | Slot +0x08 | Filename stem without final extension | Producer function 0x1408f9b90 |
-| Slots +0x28/+0x48/+0x68 | GetInfo +0x20c/+0x40c/+0x0c respectively | Binary-observed copy order; semantic labels inferred, not confirmed |
+| Slots +0x28/+0x48/+0x68 | GetInfo +0x20c/+0x40c/+0x0c respectively | Binary-observed copy order and APE writer confirms Artist/Album/Title |
 | Case-folding/normalization before those four strings are populated | Not established by this path |
 
-Next, inspect the companion decoder's GetInfo producer or capture a
-controlled GetInfo response from the original app to confirm whether the
-three strings are Title, Artist, Album in that order. The main executable
-already establishes the fixed-buffer offsets and the source-to-slot copies.
+The APE decoder's writer now confirms the semantic order directly. A remaining
+cross-codec validation task is to compare the other decoder GetInfo writers
+against the same three-slot contract, especially generic Windows decoders.
 
 
 ### Fixed-size GetInfo payload and exact source-to-slot order
@@ -244,13 +246,12 @@ The other three source strings are now traced to the fixed-size
 `CAudioDecoder::GetInfo` response consumed by `InnerPrepareFile`.
 
 The client-side `CAudioDecoder::GetInfo` implementation at
-`0x1408b92b0` confirms why semantic labels cannot be recovered from this
-binary alone. It sends the GetInfo request through the decoder command
+`0x1408b92b0` sends the GetInfo request through the decoder command
 channel, checks the returned response type, reads the response status, and
 then asks the stream reader `0x1408bfa30` to copy exactly `0x60c` bytes
-into the caller-provided buffer. It does not parse the three text buffers or
-assign field names to them. The companion process is responsible for
-constructing the response payload.
+into the caller-provided buffer. The main client does not parse the three
+text buffers; the companion constructs the payload. This turn's decoder-side
+trace reached the APE writer and confirmed the three strings' identities.
 
 The main executable requests a `0x60c`-byte payload at callsite
 `0x1408feac6`. It reads three text buffers, each with a 0x200-byte stride:
@@ -273,9 +274,9 @@ to the matching inner comparison offsets. Thus the **source-to-slot memory
 mapping is binary-observed**, even though the values' semantic identities
 are not encoded in the main executable's copy instructions.
 
-**Semantic labels — high-confidence inference, not a proven companion ABI:**
-the most consistent interpretation is that the three GetInfo strings are
-ordered Title, Artist, Album. Under that interpretation the Tags slots are:
+**Semantic labels — binary-observed from `CDecoderAPE::GetInfo` at
+`0x402870`:** the three GetInfo strings are Title, Artist, Album in that
+order. Combined with the parent copy sequence, the Tags slots are:
 
 | Tags slot | Candidate meaning | Weight |
 |---|---|---:|
@@ -284,12 +285,11 @@ ordered Title, Artist, Album. Under that interpretation the Tags slots are:
 | `+0x48` | Album (GetInfo string 3) | 0.15 |
 | `+0x68` | Title (GetInfo string 1) | 0.40 |
 
-This assignment agrees with the public Tags field list and the relative
-native weights, but the companion process that creates the `0x60c` GetInfo
-payload was not supplied. The main executable treats the three 0x200-byte
-buffers as opaque strings. Do not promote Title/Artist/Album into confirmed
-field labels until the companion ABI or a controlled original-app test
-confirms their order.
+The APE writer directly queries TagLib with the UTF-16 keys `Title`,
+`Artist`, and `Album`, then writes the resulting text into GetInfo
+`+0x0c`, `+0x20c`, and `+0x40c), respectively. This validates the
+semantic mapping used by the main client's Tags slots. The other decoder
+classes should still be checked for adherence to this shared contract.
 
 The same GetInfo response size is requested at additional call sites
 `0x1408f7c35`, `0x140910695`, and `0x1409201a5`; the examined
@@ -310,10 +310,33 @@ The executable also contains an independent tag-helper configuration path:
   Helper code at `0x1409817b0` registers/looks up those keys in that same
   order.
 
-This is corroborating evidence that the application treats title, artist,
-and album as a conventional ordered group. It makes the candidate GetInfo
-interpretation above more plausible, but it is **not a direct dataflow link**
-from these helper-name records to the three opaque 0x200-byte GetInfo
-buffers. The semantic mapping therefore remains a high-confidence inference
-until the companion GetInfo writer or a controlled response capture confirms
-the buffer contents.
+This helper-name ordering is consistent with the now-confirmed APE
+GetInfo writer mapping above. The direct proof is the APE writer's calls
+using the UTF-16 keys at `0x52e04c`, `0x52e058`, and `0x52e068`
+and its destinations at output offsets `+0x0c`, `+0x20c`, and
+`+0x40c`.
+
+
+### Decoder-side confirmation (2026-12-13)
+
+The supplied companion's APE vtable points to `CDecoderAPE::GetInfo` at
+`0x402870`. It zeroes the 0x608-byte payload after the leading DWORD, writes
+`8` into the first DWORD, and populates three 0x200-byte text slots:
+
+| Decoder GetInfo key | Destination offset | Parent source record | Tags slot |
+|---|---:|---:|---:|
+| UTF-16 `Title` | `+0x0c` | `+0x68` | inner `+0x68` |
+| UTF-16 `Artist` | `+0x20c` | `+0x28` | inner `+0x28` |
+| UTF-16 `Album` | `+0x40c` | `+0x48` | inner `+0x48` |
+
+The routine uses a maximum length argument of `0x1ff` when copying each
+TagLib string. The first DWORD value `8` and the next two numeric fields are
+recorded as raw payload fields; their meanings are not inferred here.
+
+The decoder-side helper handler at `0x408ca9` zero-initializes a
+`0x60c)-byte buffer, calls the active decoder's GetInfo virtual at vtable
+offset `+0x10`, and sends the completed buffer to the parent. Other traced
+implementations confirm that the leading DWORD is populated by each decoder
+(e.g. FLAC stores `0x0b`, MPC writes `7`, Opus writes `14`, and TTA
+writes `15`), but the semantics of this per-decoder marker and the other
+numeric header fields remain unknown.
