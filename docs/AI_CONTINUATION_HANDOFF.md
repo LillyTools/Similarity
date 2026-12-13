@@ -53,16 +53,14 @@ The binary hash above is the identity of the exact file inspected in this sessio
 
 ## Current blocker and next work
 
-The user has now supplied `Decoder.exe`, which static inspection identifies as a genuine GAR Similarity Interprocess Decoder. Its internal string says version 2.5.0 and its PDB path is under `Similarity\\Decoder.Win`. This is a major lead, but not yet proven to be the exact child launched by the analyzed 2.5.1.2415 main executable: the main client constructs a sibling `_log.exe` path. See [native-decoder-companion.md](native-decoder-companion.md). Keep the original `Decoder.exe` name and hash; do not rename or assume exact compatibility.
+The supplied `Decoder.exe` has now been traced to its IPC service, shared-memory negotiation and decoder registry. It is a genuine Similarity Interprocess Decoder; its exact startup shape and commands 2–5/10 match the parent-side protocol. Its actual registry order, extension tokens and `-2` retry behavior are recorded in [native-decoder-companion.md](native-decoder-companion.md).
 
-First priority with that companion binary:
+Current remaining work is narrower:
 
-1. Record its size, SHA-256, PE architecture and version metadata.
-2. Recover extension-to-decoder matching, decoder-module loading, backend priority and failed-open fallback.
-3. Trace the producer side of the named-pipe protocol already documented in `native-loadsound.md`.
-4. Resolve the 12-byte Open response block only from its actual producer/consumers; do not label it as a codec ID without proof.
-5. Identify the semantic names/order of the three opaque GetInfo metadata buffers, if the companion code establishes them.
-6. Update the detailed handoff and add focused regression tests for any recovered behavior.
+1. Trace the helper's producers for the 12-byte Open reply and the `0x60c)-byte GetInfo payload; keep field semantics unknown until the values are proven.
+2. Map dispatch commands 6–9 and 11–14.
+3. Characterize each codec's Open return values and the wildcard fallback coverage.
+4. Check for the actual deployed `Similarity_log.exe` beside the 2.5.1.2415 parent. The uploaded `Decoder.exe` identifies internally as version 2.5.0; do not rename it or assume exact release compatibility.
 
 If the companion executable cannot be obtained, do not guess the codec policy. Continue with controlled black-box tests through the official scripting API, comparing one changed factor at a time (codec, gain, leading/trailing silence, offset, channel layout, sample rate and duration). Record the exact application version, input properties and returned Tags/Content/Precise values separately.
 
@@ -79,4 +77,4 @@ For GPU work, obtain real execution evidence from the target device; a source-le
 
 ## First instruction to the next AI
 
-Start by checking the live `main` HEAD and latest Actions run. Then check whether `Similarity_log.exe` from the matching 2.5.1.2415 installation is available. If it is not, continue only with black-box/oracle work that does not require inventing decoder behavior. The detailed reverse-engineering history is in [AI_HANDOFF_PRECISE.md](https://github.com/LillyTools/Similarity/blob/main/docs/AI_HANDOFF_PRECISE.md).
+Start by checking the live `main` HEAD and latest Actions run. Read [native-decoder-companion.md](native-decoder-companion.md), then investigate the GetInfo and 12-byte Open response producers before expanding into remaining command IDs. Check for the exact deployed `Similarity_log.exe` but do not block static progress on it. The detailed reverse-engineering history is in [AI_HANDOFF_PRECISE.md](https://github.com/LillyTools/Similarity/blob/main/docs/AI_HANDOFF_PRECISE.md).
