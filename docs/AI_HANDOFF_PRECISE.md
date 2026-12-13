@@ -1362,3 +1362,59 @@ Its resource and string data identify it as **Similarity Interprocess Decoder**,
 
 See [native-decoder-companion.md](native-decoder-companion.md) for full observed metadata and a focused next-task checklist. Do not rename or run the file to test assumptions. Do not add the proprietary binary to the public repository.
 
+
+
+## 5Y. Decoder.exe IPC, shared-memory negotiation and codec registry (2026-12-13)
+
+The supplied `Decoder.exe` has now been traced beyond static identity strings. This section supersedes the earlier broad statement that only the decoder-side class names and parent-side protocol were known.
+
+### Startup and arguments
+
+- `WinMain` uses `CommandLineToArgvW` and parses one required decimal numeric argument plus one optional decimal numeric argument.
+- The standalone path displays `This program is not intended to run standalone`.
+- The first argument is passed into the decoder service setup. The service loop at `0x407d50` reads four-byte command IDs from the associated IPC stream.
+- The optional second argument is stored by `0x4195f0` in the first dword of the logging singleton (`0x54ac90`). Logging code formats messages and calls the common writer whose `WriteFile` handle comes from that stored value. It is the log/output handle, not an audio data pointer.
+
+### Parent/helper command agreement
+
+The helper dispatch table at `0x40a674` handles command IDs 2–14. The high-confidence mapped pairs are:
+
+| Command | Helper behavior | Parent-side API |
+|---:|---|---|
+| 2 | Open path and return status plus 12-byte opaque Open result | `CAudioDecoder::Open` |
+| 3 | Close active decoder | `CAudioDecoder::Close` |
+| 4 | Produce a `0x60c)-byte GetInfo payload | `CAudioDecoder::GetInfo` |
+| 5 | Produce the next decoded-data block through the stream callback | `CAudioDecoder::GetData` |
+| 10 | Release mapped view/handle state | Parent `PurgeMapping` |
+
+Commands 6–9 and 11–14 are in the dispatch table but remain unnamed. Preserve that boundary.
+
+The helper's command-5 path calls the active decoder's GetData virtual method and routes output through its stream callback. If a larger data region is required, helper routine `0x407ae0` writes request code `0x0f` and a requested byte count, then consumes the parent reply, maps the returned section using `MapViewOfFile` (access mask `0xF001F`), and caches the mapped view/length. This matches the parent-side map creation/handle-duplication branch previously recovered. Command 10 clears the helper's mapping state. The pipe is therefore the control/negotiation channel; bulk data is shared through the mapped section.
+
+### Actual decoder selection order
+
+`CAudioDecoders::Init` at `0x4031f0` creates 13 records, each `0xd0) bytes. `CAudioDecoders::Open` at `0x4044b0` walks them in order and applies exact extension matching:
+
+1. FLAC (`fla flac`), type 5
+2. Vorbis (`ogg oga`), type 8
+3. APE (`ape`), type 6
+4. WavPack (`wv wvc`), type 9
+5. Musepack (`mpc mpp mp+`), type 7
+6. Opus (`opus`), type 12
+7. TTA (`tta`), type 13
+8. ZIP (`zip`), type 14
+9. WMF (`*`), type 1
+10. MMF (`*`), type 2
+11. QuickTime (`*`), type 10
+12. DirectShow (`*`), type 3
+13. ACM (`*`), type 4
+
+The extension is extracted from the filename and lowercased. Non-wildcard expressions are tokenized on space, tab, comma and semicolon and matched exactly. `*` is unconditional. Disabled records are skipped. A decoder return of zero selects it; `-2` destroys that candidate and continues to the next record; any other nonzero result stops and propagates the error. No matching extension returns `-1`.
+
+The order means the generic Windows decoders are later candidates; an extension-specific decoder can fall through to them only when it returns `-2`. It is not correct to say every decode error automatically triggers fallback.
+
+### Updated remaining work
+
+The helper is no longer an opaque missing component. Next, inspect the actual producers of the 12-byte Open result and the `0x60c) GetInfo payload, then map command IDs 6–9 and 11–14 and codec-specific fallback outcomes. The exact deployed filename/version link remains a separate verification item: parent version `2.5.1.2415` creates a sibling `_log.exe` path, while the supplied file identifies internally as `Decoder.exe` / version `2.5.0`.
+
+See [native-decoder-companion.md](native-decoder-companion.md) for exact artifact fingerprint and the complete registry/protocol notes.
