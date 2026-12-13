@@ -61,11 +61,13 @@ Current remaining work is narrower:
 
 1. Trace the **12-byte Open reply** and determine the meanings of its 8-byte and 4-byte fields across codecs.
 2. Compare all decoder GetInfo writers against the confirmed APE convention: Title at +0x0c, Artist at +0x20c, Album at +0x40c. Check generic Windows decoders separately.
-3. Map command 12's bit-mask-to-tag-field assignment.
-4. Identify the exact command 13 two-string operation and command 14 single-string/boolean predicate contract without guessing names.
-5. Verify the four-DWORD descriptor returned by image command 9 and its shared-memory buffer layout.
+3. Identify the exact command 13 two-string operation and command 14 single-string/boolean predicate contract without guessing names.
+4. Verify the four-DWORD descriptor returned by image command 9 and its shared-memory buffer layout.
+5. Characterize the precise TagLib/WMF attempt and fallback policy for command 12 across file types.
 6. Characterize codec-specific Open return values and wildcard fallback coverage.
 7. Check the actual deployed `Similarity_log.exe` path/version. The uploaded `Decoder.exe` is internally version 2.5.0; do not rename it or assume exact release compatibility.
+
+Resolved this turn: command 12's mask bits map to Title (0x01), Artist (0x02), Album (0x04), Genre (0x40), Comment (0x20), Year (0x08) and Track (0x10). The first five values are strings; Year and Track are 32-bit integers. See [native-decoder-companion.md](native-decoder-companion.md).
 
 If the companion executable cannot be obtained, do not guess the codec policy. Continue with controlled black-box tests through the official scripting API, comparing one changed factor at a time (codec, gain, leading/trailing silence, offset, channel layout, sample rate and duration). Record the exact application version, input properties and returned Tags/Content/Precise values separately.
 
