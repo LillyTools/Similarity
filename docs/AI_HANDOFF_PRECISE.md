@@ -1348,3 +1348,17 @@ The main process-link code already documented above appends `_log.exe` to the ap
 The latest observed Actions run for the current snapshot commit `4de1d78582d20fefb7632949aa7ce353ccc1a04d` is [run 48960967047](https://github.com/LillyTools/Similarity/actions/runs/48960967047). Both Python 3.10 and 3.12 jobs completed successfully.
 
 A concise restart checklist is maintained in [AI_CONTINUATION_HANDOFF.md](AI_CONTINUATION_HANDOFF.md).
+
+
+## 5X. Supplied Decoder.exe identified as Similarity Interprocess Decoder (2026-12-13)
+
+The user supplied `Decoder.exe`, statically inspected without execution. Its SHA-256 is `2d5f76912c6246ac64725c113a0df0bb1b55925c8203cf2161089b6996b089e0`, size 1,399,536 bytes, PE32/i386, native (no CLR directory), six sections, PE timestamp 2021-06-14 19:51:16 UTC.
+
+Its resource and string data identify it as **Similarity Interprocess Decoder**, with embedded version string `Similarity Interprocess Decoder version 2.5.0`, GAR Software copyright, and PDB path `C:\\Projects\\Similarity\\Decoder.Win\\Release\\Decoder.pdb`. Its classes include APE, FLAC, MPC, Opus, TTA, Vorbis, WavPack, ACM, DirectShow, MMF, QuickTime, WMF and ZIP decoder implementations. TagLib and Opus 1.3.1 source-path strings are present. Imports for command-line parsing, standard handles, ReadFile/WriteFile, file I/O, overlapped events and mapped views are consistent with an out-of-process decoder.
+
+**Conclusion:** this is unquestionably a genuine Similarity Interprocess Decoder component.
+
+**Important unresolved linkage:** the separately supplied main `Similarity.exe` has product version strings `2.5.1.2415` and is PE32+ x86-64. A 32-bit helper is legal under a 64-bit parent, so the architecture difference is not itself a problem. However, the decoder's embedded version is 2.5.0, and its internal name is `Decoder.exe`. The parent's `CProcessLink::Reinit` constructs a pipe name from `\\\\.\\pipe\\similarity...` and a child executable path using suffix `_log.exe` before `CreateProcessW` (VA around `0x1408bf272`); for the parent file this implies a sibling name like `Similarity_log.exe`. The uploaded file's exact relationship to that launched path is not proven. It may be a renamed/deployed helper or a separate stage, but do not assume either.
+
+See [native-decoder-companion.md](native-decoder-companion.md) for full observed metadata and a focused next-task checklist. Do not rename or run the file to test assumptions. Do not add the proprietary binary to the public repository.
+
