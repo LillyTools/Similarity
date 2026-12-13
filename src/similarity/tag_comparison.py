@@ -19,7 +19,8 @@ class TagTextFields:
     """Four native wide-string fields.
 
     field_08 is the filename stem created from the source Windows path.
-    The semantic names of fields +0x28, +0x48 and +0x68 are not yet mapped.
+    Decoder-side APE GetInfo confirms +0x28=artist, +0x48=album and
+    +0x68=title (GetInfo buffers +0x20c, +0x40c and +0x0c respectively).
     """
     field_08: str
     field_28: str
@@ -38,7 +39,8 @@ class TagTextFields:
 
         The path is reduced to the last Windows path component with its final
         extension removed. The other three strings are copied unchanged from
-        their corresponding source-record offsets.
+        their corresponding source-record offsets: +0x28 artist, +0x48 album,
+        and +0x68 title, as confirmed by CDecoderAPE::GetInfo.
         """
         return cls(
             native_windows_filename_stem(file_path),
@@ -46,6 +48,21 @@ class TagTextFields:
             field_48,
             field_68,
         )
+
+    @property
+    def artist(self) -> str:
+        """Artist string at native Tags slot +0x28."""
+        return self.field_28
+
+    @property
+    def album(self) -> str:
+        """Album string at native Tags slot +0x48."""
+        return self.field_48
+
+    @property
+    def title(self) -> str:
+        """Title string at native Tags slot +0x68."""
+        return self.field_68
 
     def code_units(self):
         return (
