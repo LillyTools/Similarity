@@ -28,7 +28,7 @@ Also see [native-precise-callgraph.md](docs/native-precise-callgraph.md) for add
 
 See [AI_HANDOFF_PRECISE.md](docs/AI_HANDOFF_PRECISE.md) before changing the fingerprint or comparison pipeline. It separates executable observations, official product behavior, engineering inferences, unknowns, and the recommended reverse-engineering sequence.
 
-See [prepared-feature-comparison.md](docs/prepared-feature-comparison.md) for the newly integrated pairwise APIs and their input limitations. See [native-loadsound.md](docs/native-loadsound.md) for the recovered LoadSound PCM format table, channel-mixing coefficients, integer/fractional resampling callbacks, and half-second activity-start scan; codec-specific decoder selection remains open.
+See [prepared-feature-comparison.md](docs/prepared-feature-comparison.md) for the newly integrated pairwise APIs and their input limitations. See [native-loadsound.md](docs/native-loadsound.md) for the recovered LoadSound PCM format table, channel-mixing coefficients, integer/fractional resampling callbacks, and half-second activity-start scan. See [native-decoder-companion.md](docs/native-decoder-companion.md) for the helper IPC protocol, shared-memory handshake, decoder registration order and fallback behavior; GetInfo/Open result field semantics remain under investigation.
 
 ## Main modules
 
