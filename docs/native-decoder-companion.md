@@ -77,3 +77,91 @@ Possible explanations include a renamed/deployed copy, a second helper stage, or
 - Do not commit this proprietary binary to the public research repository.
 - Keep only file hashes, metadata, high-level observations, and independently written protocol notes in the repository.
 - Do not copy vendor implementation code, decompiled function bodies, or embedded copyrighted decoder sources into the repository. Record concise behavioral observations and implement independent equivalents where appropriate.
+
+
+## Command line, IPC service and logging handle (2026-12-13)
+
+### Process startup arguments
+
+The executable's `WinMain` path parses the command line with `CommandLineToArgvW`. It requires one numeric argument after the executable name and accepts a second optional numeric argument. A non-numeric/missing first value reaches the message-box path containing:
+
+`This program is not intended to run standalone`
+
+The first numeric value is passed into the service setup at `0x4192b0`. The service loop at `0x407d50` uses the associated handle for the bidirectional protocol stream: it reads 4-byte command IDs and the command handlers read/write request/response fields through that stream.
+
+The optional second numeric value is passed to `0x4195f0`, which stores it in the first dword of the logging singleton at `0x54ac90` under its critical section. The logging path (for example `0x404d50`) formats messages and reaches `0x402d50`; that writer calls `WriteFile` with the singleton's first dword as its handle. This establishes the second argument as the log/output handle rather than a second audio-data handle.
+
+### Command dispatch observed in the service loop
+
+At `0x407d50`, the helper reads a 32-bit command value from the primary stream. Values 2 through 14 are dispatched through the table at `0x40a674`.
+
+| Command | Handler | Observed operation | Parent-side match |
+|---:|---:|---|---|
+| `0x02` | `0x408308` | Read a path request, close any old active decoder, call decoder selection/open, return status and a 12-byte open-result block on success. | Parent `CAudioDecoder::Open` |
+| `0x03` | `0x408735` | Call the active decoder's close virtual method and clear the active decoder pointer. | Parent `CAudioDecoder::Close` |
+| `0x04` | `0x408ca9` | Allocate/fill a `0x60c`-byte information payload via the active decoder's GetInfo virtual method. | Parent `CAudioDecoder::GetInfo` |
+| `0x05` | `0x408995` | Call the active decoder's GetData virtual method and route returned PCM bytes through the helper's stream callback. | Parent `CAudioDecoder::GetData` |
+| `0x0a` | `0x408fd7` | Release the active shared-memory view/handle and clear mapped-length state. | Parent `PurgeMapping` cleanup |
+| `0x06`-`0x09`, `0x0b`-`0x0e` | dispatch table entries | Accepted by the dispatch table, but their externally meaningful purpose has not yet been mapped with confidence. | Unknown |
+
+The command IDs 2–5 and mapping cleanup command 10 match the parent client analysis. The helper-side command 4 allocation confirms the parent's exact `0x60c` GetInfo read length. The 12-byte Open-result block is written from the helper after a successful Open; its three fields are still not semantically named.
+
+### Shared-memory request message `0x0f`
+
+The helper-side data-window manager at `0x407ae0` releases an old view/handle when the current mapping is too small. It then writes the 32-bit value `0x0f` and the requested byte count to the primary IPC stream. Its response path reads the parent's reply values and maps the returned section handle with `MapViewOfFile` using access mask `0xF001F`; the resulting view and length are stored in the helper's mapping state.
+
+This matches the parent-side `ReadCmd` branch already documented in [native-loadsound.md](native-loadsound.md): the parent recognizes `0x0f`, creates a file-mapping object, duplicates the mapping handle into the child process, and returns the information required for the child to map the shared data region. Thus `0x0f` is a helper-initiated shared-memory negotiation message, not one of the normal 2–14 service commands.
+
+The data transfer is therefore not a large PCM payload copied byte-by-byte through the pipe. The pipe carries control words/lengths and mapping negotiation; bulk data is read from the shared mapped view. Command 10 later releases that mapping state.
+
+## Decoder registry and exact extension matching (2026-12-13)
+
+`CAudioDecoders::Init` at `0x4031f0` builds 13 decoder records. Each record has a `0xd0)-byte stride. The following order is the actual iteration order used by `CAudioDecoders::Open` (`0x4044b0`), not a guess from string adjacency.
+
+| Order | Internal type code | Decoder class | Extension token list |
+|---:|---:|---|---|
+| 1 | 5 | `CDecoderFLAC` | `fla flac` |
+| 2 | 8 | `CDecoderVorbis` | `ogg oga` |
+| 3 | 6 | `CDecoderAPE` | `ape` |
+| 4 | 9 | `CDecoderWV` | `wv wvc` |
+| 5 | 7 | `CDecoderMPC` | `mpc mpp mp+` |
+| 6 | 12 | `CDecoderOpus` | `opus` |
+| 7 | 13 | `CDecoderTTA` | `tta` |
+| 8 | 14 | `CDecoderZip` | `zip` |
+| 9 | 1 | `CDecoderWMF` | `*` |
+| 10 | 2 | `CDecoderMMF` | `*` |
+| 11 | 10 | `CDecoderQTime` | `*` |
+| 12 | 3 | `CDecoderDShow` | `*` |
+| 13 | 4 | `CDecoderACM` | `*` |
+
+The Open routine:
+
+1. Extracts the suffix after the final path separator and final dot, then lowercases the extension.
+2. Walks the records in the initialization order above. A record is skipped if its enabled byte at record offset `+4` is false.
+3. Reads the extension expression at record offset `+5`. The token `*` is treated as an unconditional candidate. Otherwise it splits on ASCII space, tab, comma, and semicolon, then performs exact token-length/content matching. It is not prefix matching.
+4. Calls the matching candidate's virtual Open method.
+5. On return value `0`, installs that decoder and returns success.
+6. On return value `-2` (`0xfffffffe`), destroys the candidate and continues searching later records.
+7. On any other nonzero return, destroys the candidate and returns that error immediately; it does not try the later candidates.
+8. If no extension candidate matches, it returns `-1`.
+
+Consequently, the wildcard Windows decoders are later fallback candidates after the extension-specific formats and ZIP. A specific decoder can yield to later candidates only when it returns the special retry value `-2`; other failures stop the search. The registration order is observed, but this alone does not prove that every generic decoder can successfully open every format.
+
+## Parent/helper linkage assessment
+
+The startup shape now matches on both sides:
+
+- The parent constructs a child command line containing two decimal numeric handle values and enables handle inheritance.
+- The uploaded helper parses one required numeric value plus one optional numeric value; the first drives its bidirectional IPC service and the second is used as its log/output handle.
+- Both sides use the same command IDs for Open, Close, GetInfo and GetData; the shared-memory `0x0f` handshake and mapping cleanup also line up.
+
+This is strong evidence that `Decoder.exe` belongs to the same interprocess decoder protocol family expected by the parent. It still does **not** prove that this exact file is the installed executable launched under the parent's constructed `Similarity_log.exe` pathname. The parent advertises version `2.5.1.2415`, whereas the decoder embeds `2.5.0`; the PE32 helper/PE32+ parent architecture split is legal and not by itself a mismatch. Preserve the filename/version caveat until the exact deployed child path or a controlled capture is available.
+
+## Updated next analysis priorities
+
+1. Map the producer fields inside the helper's `0x60c)-byte GetInfo payload to validate the parent-side Title/Artist/Album inference.
+2. Identify the meaning of the helper's 12-byte Open result by tracing the per-codec Open methods and their common result fields.
+3. Map command handlers 6–9 and 11–14 without assigning names based only on nearby strings.
+4. Compare codec-specific Open return behavior and wildcard candidates to establish exact fallback coverage.
+5. Locate an installation copy actually named `Similarity_log.exe` (same directory as the analyzed parent) if available, and compare its hash/version with this uploaded `Decoder.exe`.
+
