@@ -1480,3 +1480,25 @@ The exact deployed executable name/version caveat remains: parent `Similarity.ex
 
 See [native-decoder-companion.md](native-decoder-companion.md) for the full command table and evidence.
 
+
+
+## 5AB. SetTags command 12 field-mask mapping (2026-12-13)
+
+The command-12 handler at `0x409664` reads a bit mask and conditionally reads seven values. It uses five string reads for the textual fields and two integer reads for Year and Track. It forwards those values to `0x405020` in this order:
+
+| Mask bit | Field | Input type |
+|---:|---|---|
+| `0x01` | Title | string |
+| `0x02` | Artist | string |
+| `0x04` | Album | string |
+| `0x40` | Genre | string |
+| `0x20` | Comment | string |
+| `0x08` | Year | 32-bit integer |
+| `0x10` | Track | 32-bit integer |
+
+The TagLib helper `0x40b6d0` applies the first five values through string-setter virtual calls and the final two through numeric setter slots. The WMF helper `0x420e50` receives the same parameter order and uses selectors `1, 2, 4, 0x40, 0x20, 8, 0x10`, formatting Year and Track as decimal strings for that backend. This is consistent with the standard TagLib::Tag API: Title, Artist, Album, Comment and Genre have string setters; Year and Track have unsigned-integer setters (see https://taglib.org/api/classTagLib_1_1Tag.html).
+
+**Resolved:** command 12's mask bit-to-field mapping and input types.
+
+**Still open:** the precise TagLib/WMF attempt and fallback policy across codec/file types. Do not confuse the field bitmask with backend-selection behavior.
+
