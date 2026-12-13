@@ -225,3 +225,45 @@ The main client's Title/Artist/Album field inference is therefore now
 binary-observed for the APE producer. Verify other decoder writers against
 this slot convention rather than treating the main client's opaque copy
 routine as the only evidence.
+
+
+## Full service dispatch table: image and tagger commands (2026-12-13)
+
+The primary dispatch table at VA `0x40a674` contains 13 DWORD handler pointers for command IDs 2 through 14. The audio commands 2–5 and mapping release command 10 were documented above. The additional confirmed mappings are:
+
+| Command | Handler VA | Confirmed behavior | Evidence / boundary |
+|---:|---:|---|---|
+| 2 | `0x408308` | Open audio path | Calls `CAudioDecoders::Open` at `0x4044b0`; returns opaque 12-byte result on success. |
+| 3 | `0x408735` | Close active audio decoder | Calls active decoder Close virtual at vtable `+0x08`. |
+| 4 | `0x408ca9` | Get audio metadata/info | Calls active decoder GetInfo virtual at vtable `+0x10`; returns 0x60c bytes. |
+| 5 | `0x408995` | Get next audio-data block | Calls active decoder GetData virtual at vtable `+0x0c` and routes PCM output through the shared-data callback. |
+| 6 | `0x408562` | Open image decoder | Calls helper wrapper `0x407340`, whose failure logger uses the string `CImageDecoders::Open` at `0x52e718`. Stores a separate image-decoder object, distinct from the active audio decoder. |
+| 7 | `0x408863` | Close image decoder | Invokes the image object's close/destructor path and clears its stored pointer. |
+| 8 | `0x408e5c` | Get image information | Calls `0x418f10` on the active image object; its null-object error path names `CImageDecoders::GetInfo` at `0x52e730`. |
+| 9 | `0x408b4e` | Get image pixel data | Calls image-data routine `0x4074f0`; it queries GDI+ image dimensions, locks pixel data, and uses the shared-data allocator/callback. A 16-byte descriptor is returned; individual DWORD meanings are not assigned here. |
+| 10 | `0x408fd7` | Release shared-memory mapping | Releases mapped view/handle state. |
+| 11 | `0x409118` | Read audio-file tags/properties | Calls `0x404d50`; log strings establish TagLib and WMF tagger read paths. The handler transports multiple fields. |
+| 12 | `0x409664` | Write audio-file tags/properties | Calls `0x405020`; log strings establish TagLib and WMF tagger write paths. The request uses a bit mask for optional text fields; exact mask mapping remains open. |
+| 13 | `0x409b99` | Two-string metadata operation | Reads two strings and calls `0x40f400`, returning its integer result. Exact public semantic name/result contract remains unknown. |
+| 14 | `0x409d75` | Single-string metadata predicate | Reads one string and calls `0x40f710` with a one-byte output flag. The helper inspects a tag-related metadata record; exact public meaning remains unknown. |
+
+### Image command separation
+
+Commands 6–9 use a separate image-decoder pointer in the service state. They do not replace the audio-decoder object used by commands 2–5. This is a second service surface multiplexed over the same command stream. Image pixel bytes use the same 0x0f shared-memory negotiation path rather than copying the entire pixel buffer through the pipe.
+
+### Tagger fallback evidence
+
+The helper contains explicit log strings for:
+- `getting tags with TagLib tagger...`
+- `failed to get tags with TagLib tagger`
+- `getting tags with WMF tagger...`
+- `failed to get tags with WMF tagger`
+- `successfully got tags with WMF tagger`
+- `setting tags with TagLib tagger...`
+- `failed to set tags with TagLib tagger`
+- `setting tags with WMF tagger...`
+- `failed to set tags with WMF tagger`
+- `successfully set tags with WMF tagger`
+
+Command 11 enters read helper `0x404d50`; command 12 enters write helper `0x405020`. These paths establish the two tagger backends and their attempted operations. The bit-mask-to-semantic-field mapping for command 12 and the exact command 13/14 contracts remain open. Do not invent names for those operations.
+
